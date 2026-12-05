@@ -90,8 +90,10 @@ oxlint 1.96.0, @typescript-eslint/scope-manager 8.74.0, eslint-scope 9.1.2) on:
 - **Decision**: member expressions that are only assignment targets (`Error.stackTraceLimit = 100`,
   `X.m ??= …`, `delete X.m`) are not findings. Comparisons and reads are findings only when the value is
   used as the feature (called, constructed, or read for its value outside a guard test).
+  A member read that is only an operand of a comparison (`if (Error.stackTraceLimit < 100)`) is a
+  feature check: a missing property reads as `undefined` and never throws, so it is reported as guarded.
 - **Rationale**: the spike's false positive `Error.stackTraceLimit` (Firefox ≥ 153): writing a property
-  works in every browser.
+  works in every browser. The comparison case was found by the benchmark on typescript.js.
 
 ## R8. Syntax features
 
