@@ -6,7 +6,7 @@ import { runScanner } from '../core/scanner.js';
 const program = new Command();
 
 program
-  .name('browser-compatibility-checker')
+  .name('browser-requirements')
   .description('Check compatibility of JavaScript/TypeScript features with target browsers')
   .version('1.0.0')
   .option('-d, --dir <directory>', 'Directory to scan for files', './src')
@@ -20,7 +20,7 @@ program
 
 const options = program.opts();
 
-console.log(figlet.textSync('Compatibility Checker', { font: 'Standard' }));
+console.log(figlet.textSync('Browser Requirements', { font: 'Standard' }));
 
 runScanner({
   dir: path.resolve(process.cwd(), options.dir),

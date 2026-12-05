@@ -1,10 +1,10 @@
 {
-  "name": "browser-compatibility-checker",
+  "name": "browser-requirements",
   "type": "module",
   "version": "1.0.0",
   "main": "dist/index.js",
   "bin": {
-    "browser-compatibility-checker": "./dist/bin/cli.js"
+    "browser-requirements": "./dist/bin/cli.js"
   },
   "scripts": {
     "build": "tsc",
@@ -14,16 +14,25 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/n0ss4/browser-compatibility-checker.git"
+    "url": "git+https://github.com/n0ss4/browser-requirements.git"
   },
-  "keywords": [],
+  "keywords": [
+    "browser",
+    "compatibility",
+    "browserslist",
+    "baseline",
+    "web-features",
+    "caniuse",
+    "mdn",
+    "minimum-requirements"
+  ],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/n0ss4/browser-compatibility-checker/issues"
+    "url": "https://github.com/n0ss4/browser-requirements/issues"
   },
-  "homepage": "https://github.com/n0ss4/browser-compatibility-checker#readme",
-  "description": "",
+  "homepage": "https://github.com/n0ss4/browser-requirements#readme",
+  "description": "Find the minimum browser versions your web app needs, and the code that sets them.",
   "dependencies": {
     "browserslist": "^4.24.4",
     "caniuse-lite": "^1.0.30001715",
