@@ -7,3 +7,6 @@ coverage/
 .DS_Store
 *.tmp
 *.tgz
+
+# Overrides a global "lib/" ignore: this folder holds build scripts
+!scripts/lib/
