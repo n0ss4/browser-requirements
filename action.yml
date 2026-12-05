@@ -1,0 +1,66 @@
+name: browser-requirements
+description: Comment on pull requests when a change raises the minimum browser versions, and why.
+author: n0ss4
+branding:
+  icon: monitor
+  color: blue
+
+inputs:
+  paths:
+    description: Paths to analyse (space-separated)
+    default: .
+  kind:
+    description: "What is analysed: source or output"
+    default: source
+  build-command:
+    description: Command to run before analysing (needed for kind output); runs in both base and head
+    default: ""
+  targets:
+    description: If set, also run check on head with this browserslist query and fail when targets are not met
+    default: ""
+  comment:
+    description: Post, update or delete the pull request comment
+    default: "true"
+  github-token:
+    description: Token used only to manage the comment
+    default: ${{ github.token }}
+
+outputs:
+  changed:
+    description: true if any browser minimum changed
+    value: ${{ steps.run.outputs.changed }}
+  report:
+    description: Path to the head report (JSON)
+    value: ${{ steps.run.outputs.report }}
+  comparison:
+    description: Path to the comparison (JSON)
+    value: ${{ steps.run.outputs.comparison }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+
+    - name: Install browser-requirements
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npx --yes pnpm@10.32.1 install --frozen-lockfile --ignore-scripts
+        npx --yes pnpm@10.32.1 build
+
+    - name: Analyse and compare
+      id: run
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_KIND: ${{ inputs.kind }}
+        INPUT_BUILD_COMMAND: ${{ inputs.build-command }}
+        INPUT_TARGETS: ${{ inputs.targets }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        EVENT_NAME: ${{ github.event_name }}
+        REPO: ${{ github.repository }}
+      run: bash "$ACTION_PATH/scripts/action.sh"

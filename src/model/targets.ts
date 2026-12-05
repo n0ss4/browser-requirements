@@ -1,0 +1,87 @@
+import browserslist from 'browserslist';
+import { DATA_BROWSERS, fromBrowserslistName } from '../data/browsers.js';
+import { byId } from '../data/features.js';
+import { counts } from './minimums.js';
+import type { Report, TargetCheck, TargetSet } from './types.js';
+import { compareSupport, compareVersions, parseVersion } from './version.js';
+
+/** Lower bound of a browserslist version (`"26.6-26.7"` → `"26.6"`), or null when not numeric (`"all"`, `"TP"`). */
+function lowerBound(raw: string): string | null {
+  try {
+    return parseVersion(raw.split('-')[0] ?? raw);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Turns browserslist entries (`"ios_saf 26.6-26.7"`) into one target per browser with its lowest version
+ * (research R11). Browsers without BCD data keep their browserslist name and raw version.
+ */
+export function targetSetFromEntries(entries: readonly string[]): TargetSet['browsers'] {
+  const result = new Map<string, string>();
+  for (const entry of entries) {
+    const [name = '', raw = ''] = entry.split(' ');
+    const id = fromBrowserslistName(name);
+    if (!id) {
+      if (!result.has(name)) result.set(name, raw);
+      continue;
+    }
+    const version = lowerBound(raw);
+    if (!version) continue;
+    const current = result.get(id);
+    if (current === undefined || compareVersions(version, current) < 0) result.set(id, version);
+  }
+  return [...result].map(([browser, version]) => ({ browser, version }));
+}
+
+/** Resolves targets: argument, then config `targets`, then the project's browserslist config, then `defaults`. */
+export function resolveTargets(query: string | undefined, root: string, configTargets?: string): TargetSet {
+  let source: TargetSet['source'];
+  let resolved: string;
+  if (query !== undefined) {
+    source = 'argument';
+    resolved = query;
+  } else if (configTargets !== undefined) {
+    source = 'config';
+    resolved = configTargets;
+  } else {
+    const fromProject = browserslist.loadConfig({ path: root });
+    source = fromProject ? 'browserslist-config' : 'default';
+    resolved = fromProject ? (Array.isArray(fromProject) ? fromProject.join(', ') : fromProject) : 'defaults';
+  }
+  return { query: resolved, source, browsers: targetSetFromEntries(browserslist(resolved, { path: root })) };
+}
+
+/** BCD browser ids of a target set, in the standard order; useful as `analyze({ browsers })`. */
+export function targetBrowsers(targets: TargetSet): string[] {
+  const wanted = new Set(targets.browsers.map((b) => b.browser));
+  return DATA_BROWSERS.filter((id) => wanted.has(id));
+}
+
+/** Checks report minimums against targets (FR-009). Pure apart from the static feature data. */
+export function checkTargets(report: Report, targets: string | TargetSet): TargetCheck {
+  const set = typeof targets === 'string' ? { query: targets, source: 'argument' as const, browsers: targetSetFromEntries(browserslist(targets)) } : targets;
+  const rows = new Map(report.browsers.map((b) => [b.browser, b]));
+  const counting = report.findings.filter(counts);
+  const features = [...new Set(counting.map((f) => f.feature))].sort();
+  const violations: TargetCheck['violations'] = [];
+  const unknown: string[] = [];
+
+  for (const { browser, version } of set.browsers) {
+    const row = rows.get(browser);
+    if (!row || !(DATA_BROWSERS as readonly string[]).includes(browser) || row.minimum === 'unknown') {
+      unknown.push(`${browser} ${version}`);
+      continue;
+    }
+    if (row.minimum === null) continue;
+    if (row.minimum !== 'not-supported' && compareVersions(row.minimum, version) <= 0) continue;
+    const above = features.filter((id) => {
+      const support = byId(id)?.support[browser] ?? 'unknown';
+      return support === 'not-supported' || (support !== 'unknown' && compareSupport(support, version) > 0);
+    });
+    const blocking = above.length > 0 ? above : row.limitedBy;
+    violations.push({ browser, target: version, minimum: row.minimum, features: blocking, findings: counting.filter((f) => blocking.includes(f.feature)) });
+  }
+  return { met: violations.length === 0, violations, unknown };
+}

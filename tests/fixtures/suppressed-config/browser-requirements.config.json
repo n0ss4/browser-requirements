@@ -1,0 +1,6 @@
+{
+  "$schema": "../../../schemas/config-1.json",
+  "suppressions": [
+    { "feature": "api.structuredClone", "files": ["app.js"], "reason": "polyfilled with core-js" }
+  ]
+}

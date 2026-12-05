@@ -1,5 +1,9 @@
 export { analyze, type AnalyzeOptions } from './analysis/analyze.js';
+export { compare } from './model/compare.js';
+export { checkTargets, resolveTargets } from './model/targets.js';
 export { formatReport } from './output/index.js';
+export { formatComparison } from './output/comparison.js';
+export { ConfigError, loadConfig } from './config/load.js';
 export { REPORT_SCHEMA_VERSION } from './model/types.js';
 export type {
   BrowserId,

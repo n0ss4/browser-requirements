@@ -10,7 +10,8 @@ const ROOT = path.join(import.meta.dirname, '..', '..');
 const ajv = new Ajv2020({ strict: false });
 const validate = ajv.compile(JSON.parse(fs.readFileSync(path.join(ROOT, 'schemas', 'report-1.json'), 'utf8')));
 
-const fixtureDirs = fs.readdirSync(FIXTURES).filter((d) => fs.statSync(path.join(FIXTURES, d)).isDirectory());
+// bad-config is invalid on purpose (US2): analyze rejects it with ConfigError.
+const fixtureDirs = fs.readdirSync(FIXTURES).filter((d) => d !== 'bad-config' && fs.statSync(path.join(FIXTURES, d)).isDirectory());
 
 describe('report contract (FR-016, FR-019)', () => {
   for (const dir of fixtureDirs) {
@@ -23,8 +24,8 @@ describe('report contract (FR-016, FR-019)', () => {
   }
 
   it('produces byte-identical JSON on repeated runs', async () => {
-    const a = formatReport(await analyze({ paths: ['.'], root: FIXTURES }), 'json');
-    const b = formatReport(await analyze({ paths: ['.'], root: FIXTURES }), 'json');
+    const a = formatReport(await analyze({ paths: ['.'], root: FIXTURES, ignore: ['bad-config'] }), 'json');
+    const b = formatReport(await analyze({ paths: ['.'], root: FIXTURES, ignore: ['bad-config'] }), 'json');
     expect(a).toBe(b);
   });
 
