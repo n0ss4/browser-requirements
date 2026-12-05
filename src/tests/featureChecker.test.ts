@@ -1,23 +1,12 @@
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import { isFeatureSupported } from '../core/featureChecker.js';
 
-jest.mock('browserslist', () => () => ['defaults']);
-
-jest.mock('caniuse-lite', () => ({
-  __esModule: true,
-  default: {},
-  features: {},
-  feature: {},
-}));
-
 describe('isFeatureSupported', () => {
-  it('should return a boolean for known feature', () => {
-    const result = isFeatureSupported('arrow-functions');
-    expect(typeof result).toBe('boolean');
+  it('returns a boolean for a known feature', () => {
+    expect(typeof isFeatureSupported('arrow-functions')).toBe('boolean');
   });
 
-  it('should default to false for unknown feature', () => {
-    const result = isFeatureSupported('made-up-feature-xyz');
-    expect(result).toBe(false);
+  it('returns false for an unknown feature', () => {
+    expect(isFeatureSupported('made-up-feature-xyz')).toBe(false);
   });
 });

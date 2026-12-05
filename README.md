@@ -126,7 +126,7 @@ pnpm test
 pnpm exec tsx src/bin/cli.ts --dir ./src   # run the prototype CLI
 ```
 
-Requires Node.js LTS (20+) and pnpm. To refresh Spec Kit templates, install the
+Requires Node.js 22.12+ and pnpm. Type checking and builds use TypeScript 7 (the native Go compiler); tests run on Vitest. To refresh Spec Kit templates, install the
 [`specify` CLI](https://github.com/github/spec-kit) and run `specify init --here --integration claude`.
 
 ## Current prototype

@@ -17,7 +17,13 @@ export function isFeatureSupported(feature: string, verbose = false): boolean {
   }
 
   try {
-    const featureData = caniuse.feature(caniuse.features[caniuseFeature]);
+    const packedFeature = caniuse.features[caniuseFeature];
+    if (!packedFeature) {
+      if (verbose) logWarning(`No caniuse data for feature: ${caniuseFeature}`);
+      return false;
+    }
+
+    const featureData = caniuse.feature(packedFeature);
     if (!featureData?.stats) {
       if (verbose) logWarning(`No stats found for feature: ${caniuseFeature}`);
       return false;
@@ -29,6 +35,7 @@ export function isFeatureSupported(feature: string, verbose = false): boolean {
 
     for (const browser of browsers) {
       const [name, version] = browser.split(' ');
+      if (!name || !version) continue;
 
       const versionSupport = supportData[name]?.[version];
       if (!versionSupport) {
