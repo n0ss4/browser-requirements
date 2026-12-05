@@ -53,6 +53,7 @@ None of the tools above answers, in one report:
 
 - Q: Should "probable" findings (constructs that cannot be confirmed statically, e.g. `x.at(-1)` with an unknown receiver) count toward the headline minimums used by reports, pull request comparisons, and target checks? → A: No. Headline minimums use only "certain" findings; probable findings are shown separately as "could rise to…".
 - Q: Should a feature used only behind a feature-detection check (e.g. `if ('toSorted' in Array.prototype)`) raise the minimums? → A: No. It never raises the minimums; it is listed in the report as "guarded" with its location so it can be reviewed.
+- Q: Should the first release also analyze CSS (e.g. `:has()`, container queries, nesting), or only JavaScript and TypeScript? → A: Only JavaScript and TypeScript (including JSX/TSX). CSS is a later specification; the report and manifest formats must allow adding it without breaking changes.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -227,7 +228,8 @@ reported minimums to the next-limiting feature and changes the coverage figure a
   supports every feature detected in the analyzed code.
 - **FR-002**: For each browser, the system MUST name the limiting feature(s) and every location
   (file, line, column) where they are used.
-- **FR-003**: The system MUST detect JavaScript and TypeScript features at three levels: syntax
+- **FR-003**: The system MUST detect JavaScript and TypeScript (including JSX/TSX) features, and
+  only those, at three levels: syntax
   (e.g. optional chaining, class fields), built-in APIs (e.g. `Array.prototype.toSorted`,
   `Object.groupBy`), and web platform APIs (e.g. `structuredClone`, `navigator.clipboard`).
 - **FR-004**: The system MUST NOT report constructs that appear only in strings or comments.
@@ -257,7 +259,8 @@ reported minimums to the next-limiting feature and changes the coverage figure a
 - **FR-015**: The system MUST read compatibility manifests published by dependencies and merge them
   into the project's minimums, attributed to the dependency.
 - **FR-016**: The system MUST produce a human-readable report and a machine-readable report with a
-  documented, versioned schema.
+  documented, versioned schema. The report and manifest schemas MUST be able to include CSS and
+  HTML features in a later version without breaking changes.
 - **FR-017**: The system MUST report the share of users covered by the computed minimums, from global
   usage data by default or from user-provided statistics, and support "what if" recomputation with
   chosen features excluded.
