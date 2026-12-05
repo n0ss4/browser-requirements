@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/n0ss4/browser-requirements/schemas/config-1.json",
+  "title": "browser-requirements.config.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "browsers": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "targets": { "type": "string", "description": "Browserslist query used by `check`" },
+    "ignore": { "type": "array", "items": { "type": "string" } },
+    "suppressions": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["feature", "reason"], "additionalProperties": false,
+        "properties": {
+          "feature": { "type": "string", "pattern": "^(javascript|api)\\.[A-Za-z0-9_.$-]+$" },
+          "files": { "type": "array", "items": { "type": "string" } },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}
