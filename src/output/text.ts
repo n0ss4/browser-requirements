@@ -1,8 +1,9 @@
 import Table from 'cli-table3';
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
-import type { BrowserMinimum, Finding, Report, Support } from '../model/types.js';
+import type { BrowserMinimum, Finding, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
 import { counts } from '../model/minimums.js';
+import { compareSupport } from '../model/version.js';
 import { styler } from './style.js';
 
 export interface TextOptions {
@@ -68,6 +69,10 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
   const guarded = findings.filter((f) => f.guarded).length;
   const suppressed = findings.filter((f) => f.suppressed).length;
   lines.push(s('dim', `Guarded: ${guarded} · Suppressed: ${suppressed} · Skipped files: ${report.skipped.length}`));
+  // Suppressions are always visible with their reason (constitution IV).
+  for (const f of findings.filter((x) => x.suppressed)) {
+    lines.push(s('dim', `  suppressed ${f.name} at ${where(f)} (${f.suppressed!.source}): ${f.suppressed!.reason}`));
+  }
 
   if (options.details) lines.push('', ...details(report, s));
   return `${lines.join('\n')}\n`;
@@ -92,4 +97,33 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
   }
   for (const skip of report.skipped) out.push(s('dim', `skipped ${skip.file}: ${skip.reason}`));
   return out;
+}
+
+const TARGET_SOURCES: Record<TargetSet['source'], string> = {
+  argument: 'from --targets',
+  config: 'from browser-requirements.config.json',
+  'browserslist-config': 'from the project browserslist config',
+  default: 'no targets declared',
+};
+
+/** Target check section for `check` (FR-009). */
+export function targetCheckToText(targets: TargetSet, check: TargetCheck, options: TextOptions = {}): string {
+  const s = styler(options.color ?? false);
+  const lines: string[] = [];
+  if (targets.source === 'default') lines.push(s('yellow', 'No targets declared: using the browserslist "defaults" query.'));
+  lines.push(s('bold', `Targets: ${targets.query}`) + s('dim', ` (${TARGET_SOURCES[targets.source]})`));
+  for (const v of check.violations) {
+    lines.push(s('red', `✗ ${browserName(v.browser)} ${v.target}: needs ${formatSupport(v.minimum)}`));
+    const demand = (id: string) => byId(id)?.support[v.browser] ?? 'unknown';
+    const ordered = [...v.features].sort((a, b) => compareSupport(demand(b), demand(a)));
+    for (const id of ordered) {
+      const uses = v.findings.filter((f) => f.feature === id);
+      const support = byId(id)?.support[v.browser];
+      lines.push(`    ${featureName(id, uses)}${support ? s('dim', ` (${browserName(v.browser)} ${formatSupport(support)})`) : ''}`);
+      for (const f of uses) lines.push(s('dim', `      ${where(f)}  ${f.snippet}`));
+    }
+  }
+  if (check.unknown.length > 0) lines.push(s('yellow', `No data, not checked: ${check.unknown.join(', ')}`));
+  lines.push(check.met ? s('green', '✓ All targets met') : s('red', `${check.violations.length} target${check.violations.length === 1 ? '' : 's'} not met`));
+  return `${lines.join('\n')}\n`;
 }

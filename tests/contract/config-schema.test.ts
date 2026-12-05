@@ -1,0 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import { describe, it, expect } from 'vitest';
+import { FIXTURES } from '../helpers.js';
+
+const SCHEMAS = path.join(import.meta.dirname, '..', '..', 'schemas');
+const validate = new Ajv2020({ strict: false }).compile(JSON.parse(fs.readFileSync(path.join(SCHEMAS, 'config-1.json'), 'utf8')));
+const read = (dir: string) => JSON.parse(fs.readFileSync(path.join(FIXTURES, dir, 'browser-requirements.config.json'), 'utf8'));
+
+describe('config contract', () => {
+  it('the suppressed-config fixture validates', () => {
+    expect(validate(read('suppressed-config'))).toBe(true);
+  });
+
+  it('the bad-config fixture does not validate', () => {
+    expect(validate(read('bad-config'))).toBe(false);
+  });
+});

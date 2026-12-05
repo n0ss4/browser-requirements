@@ -1,21 +1,10 @@
-import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, it, expect } from 'vitest';
-import { FIXTURES } from '../helpers.js';
+import { build, ROOT, run } from './cli.js';
 
-const ROOT = path.join(import.meta.dirname, '..', '..');
-const CLI = path.join(ROOT, 'dist', 'bin', 'cli.js');
-
-function run(args: string[], cwd = FIXTURES) {
-  const result = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
-  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
-}
-
-beforeAll(() => {
-  execFileSync('pnpm', ['build'], { cwd: ROOT, stdio: 'ignore', shell: process.platform === 'win32' });
-}, 120_000);
+beforeAll(build, 120_000);
 
 describe('CLI analyze (contracts/cli.md)', () => {
   it('prints the minimum requirements as text and exits 0', () => {
