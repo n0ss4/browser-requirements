@@ -54,6 +54,7 @@ None of the tools above answers, in one report:
 - Q: Should "probable" findings (constructs that cannot be confirmed statically, e.g. `x.at(-1)` with an unknown receiver) count toward the headline minimums used by reports, pull request comparisons, and target checks? → A: No. Headline minimums use only "certain" findings; probable findings are shown separately as "could rise to…".
 - Q: Should a feature used only behind a feature-detection check (e.g. `if ('toSorted' in Array.prototype)`) raise the minimums? → A: No. It never raises the minimums; it is listed in the report as "guarded" with its location so it can be reviewed.
 - Q: Should the first release also analyze CSS (e.g. `:has()`, container queries, nesting), or only JavaScript and TypeScript? → A: Only JavaScript and TypeScript (including JSX/TSX). CSS is a later specification; the report and manifest formats must allow adding it without breaking changes.
+- Q: Should partial support (partial implementation, vendor prefix, or behind a flag) count as supported when computing the minimums? → A: No. Only full support counts; the report notes separately the version from which partial support exists (e.g. "Safari 15.4 partial, full from 16").
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -207,7 +208,7 @@ reported minimums to the next-limiting feature and changes the coverage figure a
 - A feature exists in the compatibility dataset but has no data for one browser: that browser is
   reported as "unknown" for that feature, never as supported.
 - A feature is supported only behind a flag, with a vendor prefix, or partially: it does not count
-  as supported by default; the report says why.
+  as supported; the report states the version from which partial support exists and why it is partial.
 - Code is guarded by feature detection (`if ('toSorted' in Array.prototype)`): the finding is still
   reported, marked as "guarded" with its location, and never raises the minimums.
 - Files cannot be parsed (syntax error, unsupported language): they are listed as skipped with the
@@ -226,6 +227,8 @@ reported minimums to the next-limiting feature and changes the coverage figure a
 
 - **FR-001**: The system MUST compute, for each browser in the report, the minimum version that
   supports every feature detected in the analyzed code.
+- **FR-001a**: Only full support (no partial implementation, vendor prefix, or flag) MUST count as
+  supported; the report MUST note, per browser, the version from which partial support exists.
 - **FR-002**: For each browser, the system MUST name the limiting feature(s) and every location
   (file, line, column) where they are used.
 - **FR-003**: The system MUST detect JavaScript and TypeScript (including JSX/TSX) features, and
@@ -318,7 +321,7 @@ reported minimums to the next-limiting feature and changes the coverage figure a
 - The default browser list is the set of major browsers listed in User Story 1; discontinued browsers
   are opt-in.
 - "Supported" means fully supported without flags or prefixes; partial support is reported but
-  treated as unsupported unless the user opts in.
+  always treated as unsupported (see Clarifications).
 - Declared targets are optional. When target checking is enabled without declared targets, the
   browserslist "defaults" query is used and the tool says so explicitly.
 - Global usage statistics come from the same public source browserslist uses; their date is shown.
