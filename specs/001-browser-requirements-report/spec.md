@@ -47,6 +47,12 @@ None of the tools above answers, in one report:
 4. **As a publishable, inheritable fact**: libraries declare their computed minimums in a standard
    manifest, so applications inherit them without re-scanning, the way `engines.node` works for Node.
 
+## Clarifications
+
+### Session 2026-12-05
+
+- Q: Should "probable" findings (constructs that cannot be confirmed statically, e.g. `x.at(-1)` with an unknown receiver) count toward the headline minimums used by reports, pull request comparisons, and target checks? → A: No. Headline minimums use only "certain" findings; probable findings are shown separately as "could rise to…".
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the minimum browsers my project runs on, and why (Priority: P1)
@@ -78,8 +84,9 @@ correct file and line for each.
    runs a scan, **Then** that browser is reported as "not supported" with the feature named,
    rather than being left out of the report.
 4. **Given** a finding that cannot be confirmed statically (a method call whose receiver type is
-   unknown), **When** the report is shown, **Then** the finding is labeled "probable" and the
-   minimums are shown both with and without probable findings.
+   unknown), **When** the report is shown, **Then** the finding is labeled "probable", it does not
+   affect the headline minimums, and the report shows separately the version the minimum
+   "could rise to" if probable findings were confirmed.
 
 ---
 
@@ -223,7 +230,10 @@ reported minimums to the next-limiting feature and changes the coverage figure a
   (e.g. optional chaining, class fields), built-in APIs (e.g. `Array.prototype.toSorted`,
   `Object.groupBy`), and web platform APIs (e.g. `structuredClone`, `navigator.clipboard`).
 - **FR-004**: The system MUST NOT report constructs that appear only in strings or comments.
-- **FR-005**: Every finding MUST carry a confidence level: "certain" or "probable".
+- **FR-005**: Every finding MUST carry a confidence level: "certain" or "probable". Headline
+  minimums, revision comparisons (FR-007), and target checks (FR-009) MUST use only "certain"
+  findings; the report MUST list probable findings separately with the minimum they "could
+  raise" each browser to.
 - **FR-006**: The system MUST record, in every report, the versions of the compatibility and usage
   datasets used.
 - **FR-007**: The system MUST compare the minimums of two revisions of a project and report every
