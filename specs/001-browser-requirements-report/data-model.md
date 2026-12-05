@@ -25,9 +25,10 @@ Types are described language-neutrally; the JSON shapes are fixed by
 | --- | --- | --- |
 | `id` | FeatureId | unique |
 | `name` | string | display name, e.g. `Array.prototype.toSorted` |
-| `kind` | `syntax` \| `builtin-static` \| `builtin-instance` \| `web-api` | R4, R8 |
+| `kind` | `syntax` \| `builtin-global` \| `builtin-static` \| `builtin-instance` \| `web-api` | R4, R8; `builtin-global` = top-level built-ins such as `WeakRef` |
 | `owner` | string? | built-in owner for members (`Array`) |
 | `member` | string? | member name (`toSorted`) |
+| `static` | boolean? | Web API members only: `true` for BCD `_static` members (`URL.canParse`) |
 | `support` | map BrowserId → Support | first **full** support (Clarification Q4) |
 | `partialSince` | map BrowserId → Version? | first partial/prefixed/flagged support, if earlier than full |
 | `baseline` | `{ status: "high" \| "low" \| false, since?: date, webFeatureId?: string }` | from web-features |

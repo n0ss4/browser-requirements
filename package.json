@@ -39,6 +39,7 @@
   "description": "Find the minimum browser versions your web app needs, and the code that sets them.",
   "dependencies": {
     "@typescript-eslint/scope-manager": "^8.74.0",
+    "@typescript-eslint/types": "^8.74.0",
     "browserslist": "^4.29.6",
     "cli-table3": "^0.6.5",
     "commander": "^15.1.0",

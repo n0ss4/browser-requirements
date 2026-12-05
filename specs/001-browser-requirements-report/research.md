@@ -114,7 +114,8 @@ oxlint 1.96.0, @typescript-eslint/scope-manager 8.74.0, eslint-scope 9.1.2) on:
   generated file (FR-006); install size stays small (BCD is ~15 MB); data updates are reviewable diffs.
 - **Full support** (Clarification Q4): the first `version_added` of a support entry without `flags`,
   `prefix`, `alternative_name`, `partial_implementation` or `version_removed`; `≤N` is read as `N`;
-  `preview`/`false`/`null` mean not supported. Partial-support versions are kept separately for the report.
+  `preview`, `false`, flags-only and removed entries mean not supported; `null` or a missing browser means
+  no data and is reported as `"unknown"` (never as supported). Partial-support versions are kept separately for the report.
 - **Alternatives considered**: reading BCD at runtime (larger install, slower start, same determinism only
   if pinned).
 
