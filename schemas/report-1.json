@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/n0ss4/browser-requirements/schemas/report-1.json",
+  "title": "browser-requirements report",
+  "type": "object",
+  "required": ["schemaVersion", "tool", "analyzed", "datasets", "browsers", "baseline", "findings", "suppressions", "skipped"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
+    "tool": {
+      "type": "object", "required": ["name", "version"], "additionalProperties": false,
+      "properties": { "name": { "const": "browser-requirements" }, "version": { "type": "string" } }
+    },
+    "analyzed": {
+      "type": "object", "required": ["kind", "root", "files"], "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["source", "output"] },
+        "root": { "type": "string", "description": "Always '.', locations are relative to the analysis root" },
+        "files": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "datasets": {
+      "type": "object", "required": ["browser-compat-data", "web-features"],
+      "additionalProperties": { "type": "string" },
+      "properties": { "browser-compat-data": { "type": "string" }, "web-features": { "type": "string" } }
+    },
+    "browsers": { "type": "array", "items": { "$ref": "#/$defs/browserMinimum" } },
+    "baseline": {
+      "type": "object", "required": ["status"], "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["high", "low", false] },
+        "year": { "type": "integer" }
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "suppressions": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["feature", "reason", "matched"], "additionalProperties": false,
+        "properties": {
+          "feature": { "$ref": "#/$defs/featureId" },
+          "files": { "type": "array", "items": { "type": "string" } },
+          "reason": { "type": "string", "minLength": 1 },
+          "matched": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["file", "reason"], "additionalProperties": false,
+        "properties": { "file": { "type": "string" }, "reason": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "featureId": { "type": "string", "pattern": "^(javascript|api)\\.[A-Za-z0-9_.$-]+$" },
+    "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
+    "support": {
+      "oneOf": [ { "$ref": "#/$defs/version" }, { "enum": ["not-supported", "unknown"] } ]
+    },
+    "location": {
+      "type": "object", "required": ["file", "line", "column"], "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["feature", "location", "confidence", "origin", "guarded", "snippet"],
+      "additionalProperties": false,
+      "properties": {
+        "feature": { "$ref": "#/$defs/featureId" },
+        "name": { "type": "string", "description": "Display name, e.g. Array.prototype.toSorted" },
+        "location": { "$ref": "#/$defs/location" },
+        "confidence": { "enum": ["certain", "probable"] },
+        "origin": {
+          "type": "object", "required": ["type"],
+          "properties": { "type": { "enum": ["project", "dependency"] }, "package": { "type": "string" } }
+        },
+        "guarded": { "type": "boolean" },
+        "suppressed": {
+          "type": "object", "required": ["reason", "source"], "additionalProperties": false,
+          "properties": { "reason": { "type": "string", "minLength": 1 }, "source": { "enum": ["config", "inline"] } }
+        },
+        "snippet": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "browserMinimum": {
+      "type": "object",
+      "required": ["browser", "minimum", "limitedBy", "next"],
+      "additionalProperties": false,
+      "properties": {
+        "browser": { "type": "string" },
+        "minimum": { "oneOf": [ { "$ref": "#/$defs/support" }, { "type": "null", "description": "No counting findings: any version" } ] },
+        "limitedBy": { "type": "array", "items": { "$ref": "#/$defs/featureId" } },
+        "next": {
+          "type": "array", "maxItems": 5,
+          "items": {
+            "type": "object", "required": ["feature", "version"], "additionalProperties": false,
+            "properties": { "feature": { "$ref": "#/$defs/featureId" }, "version": { "$ref": "#/$defs/support" } }
+          }
+        },
+        "couldRiseTo": {
+          "type": "object", "required": ["version", "feature"], "additionalProperties": false,
+          "properties": { "version": { "$ref": "#/$defs/support" }, "feature": { "$ref": "#/$defs/featureId" } }
+        },
+        "partialSince": { "$ref": "#/$defs/version" }
+      }
+    }
+  }
+}
