@@ -52,6 +52,7 @@ None of the tools above answers, in one report:
 ### Session 2026-12-05
 
 - Q: Should "probable" findings (constructs that cannot be confirmed statically, e.g. `x.at(-1)` with an unknown receiver) count toward the headline minimums used by reports, pull request comparisons, and target checks? → A: No. Headline minimums use only "certain" findings; probable findings are shown separately as "could rise to…".
+- Q: Should a feature used only behind a feature-detection check (e.g. `if ('toSorted' in Array.prototype)`) raise the minimums? → A: No. It never raises the minimums; it is listed in the report as "guarded" with its location so it can be reviewed.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -207,7 +208,7 @@ reported minimums to the next-limiting feature and changes the coverage figure a
 - A feature is supported only behind a flag, with a vendor prefix, or partially: it does not count
   as supported by default; the report says why.
 - Code is guarded by feature detection (`if ('toSorted' in Array.prototype)`): the finding is still
-  reported but marked as guarded and does not raise the minimums by default.
+  reported, marked as "guarded" with its location, and never raises the minimums.
 - Files cannot be parsed (syntax error, unsupported language): they are listed as skipped with the
   reason; the analysis does not abort.
 - Construct names that collide with user code (a custom `.at()` method on a class): reported as
@@ -248,8 +249,9 @@ reported minimums to the next-limiting feature and changes the coverage figure a
   which one it analyzed.
 - **FR-012**: When source maps are available, the system MUST report original source locations and
   attribute dependency code to its package.
-- **FR-013**: The system MUST recognize features covered by included polyfills and features guarded
-  by feature detection, and exclude them from the minimums by default while still listing them.
+- **FR-013**: The system MUST recognize features covered by included polyfills and exclude them from
+  the minimums by default while still listing them. Features used only behind a feature-detection
+  check MUST NOT raise the minimums and MUST be listed as "guarded" with their location.
 - **FR-014**: The system MUST generate a compatibility manifest from the computed minimums, and the
   manifest format MUST be documented as a standalone, versioned specification.
 - **FR-015**: The system MUST read compatibility manifests published by dependencies and merge them
