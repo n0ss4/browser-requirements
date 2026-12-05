@@ -27,12 +27,12 @@ $ npx browser-requirements ./dist
 
 ## Why this exists
 
-An app shipped with a single call to `array.toSorted()`. It worked on every developer machine.
-Users on Safari 15, Firefox ESR 102, or older Chrome builds got a broken page.
+Every web app has minimum browser requirements, but almost nobody knows what theirs are. One
+recent method, such as `array.toSorted()`, is enough to break an app on Safari 15 while it works
+fine on every developer machine.
 
-To be fair to the ecosystem: that incident was preventable with existing tools. A browserslist
-config plus a linter, or automatic polyfilling, would have caught it. If that is all you need,
-use them:
+Existing tools check your code against browsers you have already declared. If that is what you
+need, use them:
 
 | You want to… | Use |
 | --- | --- |
