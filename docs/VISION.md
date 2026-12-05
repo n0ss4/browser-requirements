@@ -1,0 +1,125 @@
+# Vision: browser compatibility as a declared, verified property
+
+Today a web project's browser support is usually *a guess written in a config file*. A team picks
+a `browserslist` query ("last 2 versions", "defaults"), the transpiler trusts it, and nobody checks
+whether the code that actually ships agrees. Dependencies add modern code silently. The first
+signal is a user with a blank page.
+
+The goal of this project is to make browser compatibility work like `engines.node` or TypeScript
+types: **computed from the code, declared in a standard place, verified in CI, and inherited
+through dependencies.**
+
+These ideas are not committed scope. Each one becomes a numbered spec under `specs/` when we
+decide to build it.
+
+## 1. A compatibility manifest that packages publish
+
+`package.json` has `engines.node` to say which Node versions a package needs. There is no
+equivalent for browsers, so every app has to rediscover what its dependencies require.
+
+Proposal: a small, versioned manifest that the tool generates and that a package publishes.
+
+```jsonc
+// package.json
+{
+  "browserRequirements": {
+    "schema": 1,
+    "minimum": { "chrome": "110", "firefox": "115", "safari": "16", "safari_ios": "16" },
+    "baseline": "2023",
+    "limitedBy": ["javascript.builtins.Array.toSorted"],
+    "data": { "browser-compat-data": "8.1.12" }
+  }
+}
+```
+
+- **Libraries** run `browser-requirements publish` in `prepublishOnly`; the manifest is computed, never hand-written.
+- **Apps** merge their dependencies' manifests with their own requirements, without re-scanning `node_modules`.
+- **Registries and package sites** (npm, jsr, bundlephobia-style tools) could show a
+  "Runs on Safari 16+ · Baseline 2023" line next to bundle size.
+- Keys use MDN browser-compat-data browser and feature identifiers, so the format does not
+  invent its own vocabulary.
+
+Path to a standard: ship it in this tool, get two or three libraries to publish it, then propose it
+to the WebDX Community Group (owners of web-features / Baseline), which is already defining how
+the ecosystem talks about feature availability.
+
+## 2. Framework and bundler integrations
+
+The best place for the check is the build, where the final code exists.
+
+- **Bundler plugins** (Vite / Rollup, webpack, esbuild, Rspack): analyze the output chunk-by-chunk
+  after transforms, with source maps for free. Print the minimum requirements at the end of every production build.
+- **Framework CLIs** (Next.js, Nuxt, SvelteKit, Astro, Angular): show the minimum requirements in the build summary
+  alongside bundle sizes, e.g. `✓ Compiled · runs on Safari 16+ (Baseline 2023)`.
+- **Dev overlay**: in development, warn the first time a feature newer than the declared targets is
+  used, with the browsers it breaks.
+- **Editor**: hover over `toSorted` and see "Safari 16+, Baseline 2023, breaks 3 of your targets".
+  This overlaps with existing linters, so it should reuse or contribute to them rather than compete.
+
+## 3. Close the loop with the transpiler
+
+Babel and SWC already lower *syntax* for the declared targets, and core-js can polyfill
+*built-ins*, but both trust the declared targets blindly. This tool can verify the result:
+
+- After the build, report anything that still exceeds the targets (a non-polyfilled built-in, a
+  dependency excluded from transpilation, a Web API that cannot be polyfilled).
+- Suggest the exact fix: "add the core-js polyfill for `Array.prototype.toSorted`" or "replace with
+  `[...arr].sort()`".
+
+## 4. Runtime guard: fail gracefully instead of blank pages
+
+Static analysis prevents most problems; the rest should fail politely. From the computed requirements the
+tool can generate a tiny inline script (feature checks for the limiting features, not user-agent
+sniffing) that runs before the app and shows "Your browser is too old for this app, please update"
+with a link, instead of a broken page.
+
+Optionally the guard reports how often it fires, which tells the team the real cost of their requirements
+with their real users.
+
+## 5. Decisions with real users, not global averages
+
+Global usage statistics are a poor proxy for a specific audience (a B2B app on locked-down corporate
+Windows machines is not the global average). Accept exports from common analytics tools and compute:
+
+- coverage of the current requirements for *this* audience,
+- the cheapest changes that would raise coverage the most ("polyfilling `Object.groupBy` recovers
+  2.8% of your sessions"),
+- a trend over time: as browsers update, the same code covers more users; the report can say when a
+  feature becomes safe for a given coverage target.
+
+## 6. PR feedback
+
+A GitHub Action that comments on pull requests only when the minimum requirements change:
+
+> This PR raises the minimum Safari version from 15.4 to 16 (`toSorted` in `src/list/sort.ts:42`).
+> Estimated impact: −1.9% of users. [What-if: polyfill →]
+
+Trend lines over the project's history show when and why the requirements moved.
+
+## 7. Beyond JavaScript
+
+The same model (feature → per-browser minimum → limiting feature → location) applies to CSS
+(`:has()`, container queries, nesting) and HTML (`<dialog>`, `popover`). MDN browser-compat-data and
+web-features already cover both, so the report format and the manifest are designed to include them
+later without breaking changes.
+
+## Positioning
+
+Most compatibility *checking* already exists and is maintained. This project should reuse it, not
+compete with it. Its own contribution is narrow: per-browser minimums with reasons, diffs across
+revisions, and the manifest.
+
+| Tool | What it does | How this project relates |
+| --- | --- | --- |
+| eslint-plugin-compat, eslint-plugin-es-x | Lint source against declared targets | Complementary: we tell you which targets to declare; they enforce them |
+| eslint-plugin-baseline-js | Lints JS against a Baseline target using web-features | Candidate to reuse for detection and feature mapping |
+| es-compat, es-check | Check a bundle against declared targets / an ES version | Yes/no answers; we compute the per-browser minimum and explain it |
+| baseline-check, baseline-guard and similar CLIs | Report the Baseline status of a project | One coarse label; we report a version per browser, the cause, and changes per PR |
+| fast-brake | Minimum ECMAScript version for some code | ES version, not browser versions; no explanation per browser |
+| browserslist-generator | Browserslist from a list of features | Complementary: the step after detection; could produce our target-list export |
+| Babel preset-env + core-js | Polyfills what declared targets lack | We verify the result after the build and report what is still missing |
+| doiuse | Lints CSS against targets | Same model, for CSS; a possible future integration |
+| Baseline / web-features | Defines feature availability across browsers | Our main data source and vocabulary; the manifest proposal is meant to build on it |
+
+Nothing found in the prior-art review covers the PR diff of minimums or a publishable browser
+compatibility manifest. Those are the two ideas worth the most effort.
