@@ -1,0 +1,166 @@
+import { byId } from '../data/features.js';
+import { SYNTAX_FEATURES } from '../data/syntax-map.js';
+import type { Finding } from '../model/types.js';
+import { type AstNode, isNode, memberName, unwrap } from './ast.js';
+import type { WalkContext } from './context.js';
+import { detectInstanceCall, recordReceiver } from './detectors/builtins.js';
+import { detectSyntax } from './detectors/syntax.js';
+import { detectGlobalIdentifier, detectGlobalMember } from './detectors/web-apis.js';
+import { guardedNames } from './guards.js';
+import { type ParseError, type ParsedFile, parseFile } from './parse.js';
+import { analyzeScopes } from './scope.js';
+import { isWriteOnly } from './writes.js';
+
+const SKIP_KEYS = new Set([
+  'type', 'start', 'end', 'range', 'loc', 'parent', 'hashbang',
+  'typeAnnotation', 'returnType', 'typeParameters', 'typeArguments', 'superTypeArguments', 'implements',
+]);
+const TYPE_ONLY = new Set(['TSInterfaceDeclaration', 'TSTypeAliasDeclaration', 'TSDeclareFunction', 'TSTypeAnnotation', 'TSEnumDeclaration']);
+const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+const SNIPPET_MAX = 120;
+const COMPARISONS = new Set(['<', '>', '<=', '>=', '==', '===', '!=', '!==']);
+
+/** Reading a property only to compare it never throws when it is missing: that is detection (research R6, R7). */
+const isComparedRead = (node: AstNode, parent: AstNode | null) =>
+  parent?.type === 'BinaryExpression' && COMPARISONS.has(parent.operator) && (parent.left === node || parent.right === node);
+
+export interface FileAnalysis {
+  findings: Finding[];
+  errors: ParseError[];
+  parsed: ParsedFile;
+}
+
+/** Parses one file and returns its findings (unsorted). Files with syntax errors yield no findings. */
+export function analyzeSource(file: string, code: string): FileAnalysis {
+  const parsed = parseFile(file, code);
+  if (parsed.errors.length > 0) return { findings: [], errors: parsed.errors, parsed };
+
+  const { globals, declarationCounts } = analyzeScopes(parsed.program, file);
+  const findings: Finding[] = [];
+  const ctx: WalkContext = {
+    file,
+    globals,
+    declarationCounts,
+    receivers: new Map(),
+    guards: [],
+    typeofDepth: 0,
+    functionDepth: 0,
+    findings,
+    report(feature, at, confidence, guardKey, name) {
+      const location = { file, ...parsed.locate(at.start) };
+      findings.push({
+        feature: feature.id,
+        name: name ?? feature.name,
+        location,
+        confidence,
+        origin: { type: 'project' },
+        guarded: ctx.typeofDepth > 0 || (guardKey !== null && ctx.guards.includes(guardKey)),
+        snippet: parsed.lineText(location.line).trim().slice(0, SNIPPET_MAX),
+      });
+    },
+  };
+
+  visit(parsed.program as unknown as AstNode, null, ctx);
+  return { findings, errors: [], parsed };
+}
+
+function isTypeOnly(node: AstNode): boolean {
+  if (TYPE_ONLY.has(node.type) || node.declare === true) return true;
+  if (node.type.startsWith('TS') && (node.type.endsWith('Type') || node.type.endsWith('Keyword'))) return true;
+  return (node.type === 'ImportDeclaration' && node.importKind === 'type') || (node.type === 'ExportNamedDeclaration' && node.exportKind === 'type');
+}
+
+function withGuards(ctx: WalkContext, names: string[], fn: () => void): void {
+  ctx.guards.push(...names);
+  try {
+    fn();
+  } finally {
+    ctx.guards.length -= names.length;
+  }
+}
+
+function visitChildren(node: AstNode, ctx: WalkContext): void {
+  for (const key of Object.keys(node)) {
+    if (SKIP_KEYS.has(key)) continue;
+    const value = node[key];
+    if (Array.isArray(value)) {
+      for (const child of value) if (isNode(child)) visit(child, node, ctx);
+    } else if (isNode(value)) {
+      visit(value, node, ctx);
+    }
+  }
+}
+
+function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
+  if (isTypeOnly(node)) return;
+
+  for (const key of detectSyntax(node, parent, ctx.functionDepth)) {
+    const { id, name } = SYNTAX_FEATURES[key]!;
+    const feature = byId(id);
+    if (feature) ctx.report(feature, node, 'certain', null, name);
+  }
+
+  switch (node.type) {
+    case 'IfStatement':
+    case 'ConditionalExpression': {
+      withGuards(ctx, guardedNames(node.test), () => {
+        visit(node.test, node, ctx);
+        visit(node.consequent, node, ctx);
+      });
+      if (isNode(node.alternate)) visit(node.alternate, node, ctx);
+      return;
+    }
+    case 'LogicalExpression': {
+      if (node.operator !== '&&') break;
+      withGuards(ctx, guardedNames(node.left), () => {
+        visit(node.left, node, ctx);
+        visit(node.right, node, ctx);
+      });
+      return;
+    }
+    case 'UnaryExpression': {
+      if (node.operator !== 'typeof') break;
+      ctx.typeofDepth++;
+      visit(node.argument, node, ctx);
+      ctx.typeofDepth--;
+      return;
+    }
+    case 'CallExpression': {
+      if (!node.optional) break;
+      withGuards(ctx, guardedNames(node.callee), () => visit(node.callee, node, ctx));
+      for (const arg of node.arguments ?? []) if (isNode(arg)) visit(arg, node, ctx);
+      return;
+    }
+    case 'VariableDeclarator':
+      recordReceiver(node, parent, ctx);
+      break;
+    case 'Identifier':
+      if (ctx.globals.has(node.start) && !isWriteOnly(node, parent)) detectGlobalIdentifier(node, ctx);
+      return;
+    case 'MemberExpression': {
+      const object = unwrap(node.object);
+      const property = memberName(node);
+      const globalObject = object.type === 'Identifier' && ctx.globals.has(object.start);
+      if (property && !isWriteOnly(node, parent)) {
+        if (globalObject && isComparedRead(node, parent)) {
+          ctx.typeofDepth++;
+          detectGlobalMember(object.name, property, node, ctx);
+          ctx.typeofDepth--;
+        } else if (globalObject) detectGlobalMember(object.name, property, node, ctx);
+        else if (parent?.type === 'CallExpression' && parent.callee === node) detectInstanceCall(node, object, property, ctx);
+      }
+      // The global object itself (`Object` in `Object.groupBy`) is not a separate use.
+      if (!globalObject) visit(node.object, node, ctx);
+      if (node.computed) visit(node.property, node, ctx);
+      return;
+    }
+  }
+
+  if (FUNCTION_TYPES.has(node.type)) {
+    ctx.functionDepth++;
+    visitChildren(node, ctx);
+    ctx.functionDepth--;
+    return;
+  }
+  visitChildren(node, ctx);
+}
