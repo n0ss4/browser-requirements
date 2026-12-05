@@ -27,12 +27,12 @@ export function searchFeatureInFile(filePath: string, feature: string, verbose =
       let currentPos = 0;
 
       while (currentPos <= match.index && lineIndex < lines.length) {
-        currentPos += lines[lineIndex].length + 1;
+        currentPos += (lines[lineIndex]?.length ?? 0) + 1;
         lineIndex++;
       }
 
       const line = lineIndex;
-      const column = match.index - (currentPos - lines[lineIndex - 1].length - 1);
+      const column = match.index - (currentPos - (lines[lineIndex - 1]?.length ?? 0) - 1);
       const context = lines[line - 1]?.trim().substring(0, 100) || '';
 
       matches.push({ line, column, context });

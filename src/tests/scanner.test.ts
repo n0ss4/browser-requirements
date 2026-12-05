@@ -1,20 +1,18 @@
-import { describe, it, expect } from '@jest/globals';
-import { runScanner } from '../core/scanner.js';
-import { fileURLToPath } from 'node:url';
+import { describe, it, expect } from 'vitest';
 import path from 'node:path';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { runScanner } from '../core/scanner.js';
 
 describe('runScanner', () => {
-  it('should scan a valid directory without throwing', async () => {
-    await runScanner({
-      dir: path.resolve(__dirname, '../core'),
-      extensions: ['.ts'],
-      verbose: false,
-      showProgress: false,
-      report: 'console',
-      features: ['arrow-functions'],
-    });
+  it('scans a valid directory without throwing', () => {
+    expect(() =>
+      runScanner({
+        dir: path.resolve(import.meta.dirname, '../core'),
+        extensions: ['.ts'],
+        verbose: false,
+        showProgress: false,
+        report: 'console',
+        features: ['arrow-functions'],
+      }),
+    ).not.toThrow();
   });
 });
