@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/n0ss4/browser-requirements/schemas/comparison-1.json",
+  "title": "browser-requirements comparison",
+  "type": "object",
+  "required": ["schemaVersion", "changed", "browsers", "datasets", "errors"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
+    "changed": { "type": "boolean" },
+    "browsers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["browser", "base", "head", "direction", "cause"],
+        "additionalProperties": false,
+        "properties": {
+          "browser": { "type": "string" },
+          "base": { "$ref": "report-1.json#/$defs/browserMinimum/properties/minimum" },
+          "head": { "$ref": "report-1.json#/$defs/browserMinimum/properties/minimum" },
+          "direction": { "enum": ["raised", "lowered", "unchanged"] },
+          "cause": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["feature", "findings"], "additionalProperties": false,
+              "properties": {
+                "feature": { "$ref": "report-1.json#/$defs/featureId" },
+                "findings": { "type": "array", "items": { "$ref": "report-1.json#/$defs/finding" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "datasets": {
+      "type": "object", "required": ["base", "head"], "additionalProperties": false,
+      "properties": {
+        "base": { "$ref": "report-1.json#/properties/datasets" },
+        "head": { "$ref": "report-1.json#/properties/datasets" }
+      }
+    },
+    "errors": { "type": "array", "items": { "type": "string" } }
+  }
+}
