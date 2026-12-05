@@ -55,6 +55,7 @@ None of the tools above answers, in one report:
 - Q: Should a feature used only behind a feature-detection check (e.g. `if ('toSorted' in Array.prototype)`) raise the minimums? → A: No. It never raises the minimums; it is listed in the report as "guarded" with its location so it can be reviewed.
 - Q: Should the first release also analyze CSS (e.g. `:has()`, container queries, nesting), or only JavaScript and TypeScript? → A: Only JavaScript and TypeScript (including JSX/TSX). CSS is a later specification; the report and manifest formats must allow adding it without breaking changes.
 - Q: Should partial support (partial implementation, vendor prefix, or behind a flag) count as supported when computing the minimums? → A: No. Only full support counts; the report notes separately the version from which partial support exists (e.g. "Safari 15.4 partial, full from 16").
+- Q: Who posts the pull request comment on GitHub? → A: The CLI only produces the comparison (Markdown and JSON); an official GitHub Action published by this project posts the comment. The core tool never handles platform tokens.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -244,8 +245,11 @@ reported minimums to the next-limiting feature and changes the coverage figure a
   datasets used.
 - **FR-007**: The system MUST compare the minimums of two revisions of a project and report every
   browser whose minimum increased or decreased, with the responsible features and locations.
-- **FR-008**: The comparison MUST be available in a format suitable for posting as a pull request
-  comment, and MUST produce no comment when nothing changed.
+- **FR-008**: The comparison MUST be available as Markdown (suitable for a pull request comment) and
+  as JSON, and MUST produce no comment when nothing changed. The command-line tool MUST NOT require
+  or handle source-hosting credentials.
+- **FR-008a**: The project MUST provide an official GitHub Action that runs the comparison on pull
+  requests and posts, updates, or removes a single comment with the result.
 - **FR-009**: The system MUST optionally compare the minimums against declared browser targets and
   exit with a failure status when any target is not met.
 - **FR-010**: Users MUST be able to suppress individual findings or whole features, with a required
@@ -327,7 +331,8 @@ reported minimums to the next-limiting feature and changes the coverage figure a
 - Global usage statistics come from the same public source browserslist uses; their date is shown.
 - Compatibility data comes from MDN browser-compat-data and the web-features (Baseline) project, per
   the constitution.
-- Pull request integration is delivered first for GitHub; the comparison itself is platform-agnostic.
+- Pull request integration is delivered first for GitHub, as an official GitHub Action; the comparison
+  itself is platform-agnostic, so other CI systems can post its Markdown output themselves.
 - The original incident's method is `Array.prototype.toSorted` (ES2023). JavaScript has no built-in
   `sortBy`; if the app used a different method, the fixture will be adjusted.
 - Node.js-only and server-side code is out of scope; the tool targets code that runs in browsers.
