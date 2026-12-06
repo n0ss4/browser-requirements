@@ -2,8 +2,8 @@
 # released (version in package.json, CHANGELOG.md), and, once it is merged, a draft GitHub release with
 # its tag. The tag starts release.yml, which stages the package on npm and publishes the draft.
 #
-# RELEASE_TOKEN is a fine-grained token of a repository admin, with Contents and Pull requests read and
-# write. Only admins can create release tags, and what the default token does starts no other workflow:
+# RELEASE_TOKEN is a fine-grained token of a repository admin, with Contents, Pull requests and Workflows
+# read and write (Workflows for release.yml, to move v0). Only admins can create release tags, and what the default token does starts no other workflow:
 # neither CI on the release pull request nor anything on the merge back into develop.
 name: release-please
 
