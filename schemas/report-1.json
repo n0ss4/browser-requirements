@@ -30,7 +30,7 @@
                 "type": "object", "required": ["file", "reason"], "additionalProperties": false,
                 "properties": {
                   "file": { "type": "string" },
-                  "reason": { "enum": ["server-output", "not-javascript", "excluded-by-option"] }
+                  "reason": { "enum": ["server-output", "not-javascript", "excluded-by-option", "nomodule-polyfill"] }
                 }
               }
             }

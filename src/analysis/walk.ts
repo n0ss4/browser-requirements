@@ -6,7 +6,7 @@ import type { WalkContext } from './context.js';
 import { detectInstanceCall, recordReceiver } from './detectors/builtins.js';
 import { detectSyntax } from './detectors/syntax.js';
 import { detectGlobalIdentifier, detectGlobalMember } from './detectors/web-apis.js';
-import { guardedNames } from './guards.js';
+import { absentNames, earlyExitNames, guardedNames } from './guards.js';
 import { detectInstalls, specifierOf } from './installs.js';
 import { type ParseError, type ParsedFile, parseFile } from './parse.js';
 import { analyzeScopes } from './scope.js';
@@ -121,6 +121,32 @@ function visitChildren(node: AstNode, ctx: WalkContext): void {
   }
 }
 
+/** Visits a block's statements; an early exit guards the statements after it (`if (!X.m) return;`). */
+function visitStatements(block: AstNode, ctx: WalkContext): void {
+  const statements: AstNode[] = (block.body ?? []).filter(isNode);
+  let pushed = 0;
+  try {
+    for (const statement of statements) {
+      visit(statement, block, ctx);
+      const names = earlyExitNames(statement);
+      ctx.guards.push(...names);
+      pushed += names.length;
+    }
+  } finally {
+    ctx.guards.length -= pushed;
+  }
+  // Keys other than `body` (e.g. directives) carry no statements to guard.
+  for (const key of Object.keys(block)) {
+    if (key === 'body' || SKIP_KEYS.has(key)) continue;
+    const value = block[key];
+    if (Array.isArray(value)) {
+      for (const child of value) if (isNode(child)) visit(child, block, ctx);
+    } else if (isNode(value)) {
+      visit(value, block, ctx);
+    }
+  }
+}
+
 function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
   if (isTypeOnly(node)) return;
 
@@ -135,12 +161,18 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
   }
 
   switch (node.type) {
+    case 'Program':
+    case 'BlockStatement':
+    case 'StaticBlock': {
+      visitStatements(node, ctx);
+      return;
+    }
     case 'IfStatement':
     case 'ConditionalExpression': {
-      withGuards(ctx, guardedNames(node.test), () => {
-        visit(node.test, node, ctx);
-        visit(node.consequent, node, ctx);
-      });
+      const present = guardedNames(node.test);
+      // The test is a check either way: `if (!X.m) return;` reads X.m only to test for it.
+      withGuards(ctx, [...present, ...absentNames(node.test)], () => visit(node.test, node, ctx));
+      withGuards(ctx, present, () => visit(node.consequent, node, ctx));
       if (isNode(node.alternate)) visit(node.alternate, node, ctx);
       return;
     }

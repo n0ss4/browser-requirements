@@ -39,6 +39,29 @@ function projectDir(dir: string, root: string): string {
   }
 }
 
+/** Turbopack (Next.js) writes sources as `turbopack:///[project]/<path from its root>`. */
+const TURBOPACK_PROJECT = '[project]/';
+
+/**
+ * Turbopack's root is usually the workspace root, an ancestor of the map: the closest ancestor where the
+ * source exists. When none has it (sources not on disk), the ancestor of the analysis root whose path to
+ * the root starts the source path (`apps/web/…` from the workspace), else the analysis root itself.
+ */
+function turbopackSource(relative: string, ctx: NormalizeContext): string {
+  for (let dir = ctx.mapDir; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, relative);
+    if (fs.existsSync(candidate)) return candidate;
+    if (path.dirname(dir) === dir) break;
+  }
+  const wanted = relative.split('/');
+  for (let dir = ctx.root; path.dirname(dir) !== dir; dir = path.dirname(dir)) {
+    const ancestor = path.dirname(dir);
+    const between = toPosix(path.relative(ancestor, ctx.root)).split('/');
+    if (between.every((segment, i) => wanted[i] === segment)) return path.join(ancestor, relative);
+  }
+  return path.resolve(ctx.root, relative);
+}
+
 export interface NormalizeContext {
   /** Absolute directory of the map (or of the file, for inline maps). */
   mapDir: string;
@@ -55,6 +78,7 @@ export function normalizeSource(source: string, ctx: NormalizeContext): string {
   if (source.startsWith('file://')) return relativeTo(ctx.root, fileURLToPath(source));
   if (SCHEME.test(source)) {
     const rest = source.replace(SCHEME, '').replace(/^[^/]*\//, '').replace(/^(\.\/)+/, '');
+    if (rest.startsWith(TURBOPACK_PROJECT)) return relativeTo(ctx.root, turbopackSource(rest.slice(TURBOPACK_PROJECT.length), ctx));
     return relativeTo(ctx.root, path.resolve(projectDir(ctx.mapDir, ctx.root), rest));
   }
   if (path.isAbsolute(source)) return relativeTo(ctx.root, source);

@@ -156,7 +156,8 @@ export type BuildTool = 'vite' | 'rollup' | 'rolldown' | 'webpack' | 'rspack' | 
 /** An output a build integration did not analyse, and why (report 1.3.0). */
 export interface ExcludedOutput {
   file: string;
-  reason: 'server-output' | 'not-javascript' | 'excluded-by-option';
+  /** `nomodule-polyfill`: legacy polyfills loaded with `<script nomodule>`, which module-capable browsers never run. */
+  reason: 'server-output' | 'not-javascript' | 'excluded-by-option' | 'nomodule-polyfill';
 }
 
 /** Present only in reports produced by a build integration (report 1.3.0, research R9). */
@@ -291,6 +292,17 @@ export interface Config {
   inherit?: boolean;
   /** Also follow the analysed package's devDependencies when inheriting (default false). */
   inheritDevDependencies?: boolean;
+  /** Options of the Next.js adapter, which Next.js loads by path (spec 002). */
+  next?: NextOptions;
+}
+
+/** `next` in the configuration file (spec 002, research R6). */
+export interface NextOptions {
+  summary?: 'full' | 'line' | false;
+  check?: boolean | string;
+  report?: { json?: string; text?: string; markdown?: string };
+  /** Another Next.js adapter (module specifier) to call after this one. */
+  adapter?: string;
 }
 
 export const REPORT_SCHEMA_VERSION = '1.3.0';

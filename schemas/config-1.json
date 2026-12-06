@@ -12,6 +12,19 @@
     "includePolyfilled": { "type": "boolean", "default": false, "description": "Count features covered by a recognized polyfill toward the minimums (1.1.0)" },
     "inherit": { "type": "boolean", "default": true, "description": "Merge compatibility manifests published by dependencies (1.2.0, FR-015)" },
     "inheritDevDependencies": { "type": "boolean", "default": false, "description": "Also follow devDependencies of the analysed package when inheriting (1.2.0)" },
+    "next": {
+      "type": "object", "additionalProperties": false,
+      "description": "Options of the Next.js adapter (browser-requirements/next), which Next.js loads by path (spec 002)",
+      "properties": {
+        "summary": { "enum": ["full", "line", false], "default": "line" },
+        "check": { "type": ["boolean", "string"], "description": "Fail the build when the minimums exceed the targets; a string is a browserslist query" },
+        "report": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "json": { "type": "string", "minLength": 1 }, "text": { "type": "string", "minLength": 1 }, "markdown": { "type": "string", "minLength": 1 } }
+        },
+        "adapter": { "type": "string", "description": "Another Next.js adapter to call after this one (a project can set only one adapterPath)" }
+      }
+    },
     "suppressions": {
       "type": "array",
       "items": {

@@ -110,6 +110,19 @@ describe('normalizing source paths (research R17)', () => {
   it('resolves relative sources against the map directory and sourceRoot', () => {
     expect(normalizeSource('../src/a.ts', { mapDir, root })).toBe('src/a.ts');
     expect(normalizeSource('a.ts', { mapDir, root, sourceRoot: '../src/' })).toBe('src/a.ts');
+  });
+
+  it('resolves Turbopack [project] sources from the closest ancestor that has them (Next.js)', () => {
+    const workspace = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'turbo-')));
+    const app = path.join(workspace, 'apps', 'web');
+    fs.mkdirSync(path.join(app, 'app'), { recursive: true });
+    fs.mkdirSync(path.join(app, '.next', 'static', 'chunks'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'app', 'page.jsx'), '');
+    // Next.js writes a package.json into .next, which must not be taken for the project directory.
+    fs.writeFileSync(path.join(app, '.next', 'package.json'), '{"type":"commonjs"}');
+    const ctx = { mapDir: path.join(app, '.next', 'static', 'chunks'), root: app };
+    expect(normalizeSource('turbopack:///[project]/apps/web/app/page.jsx', ctx)).toBe('app/page.jsx');
+    expect(normalizeSource('turbopack:///[project]/apps/web/node_modules/next/dist/x.js', ctx)).toBe('node_modules/next/dist/x.js');
     expect(normalizeSource('../../outside/a.ts', { mapDir, root })).toBe('../outside/a.ts');
   });
 

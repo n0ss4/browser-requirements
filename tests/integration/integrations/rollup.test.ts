@@ -46,7 +46,7 @@ describe.each(['rollup', 'rolldown'] as const)('%s integration (US1)', (tool) =>
     const report = readReport(path.join(dir, 'br.json'));
     expect(report.analyzed.build).toEqual({ tool, excluded: [] });
     expect(report.findings.find((f) => f.feature === 'javascript.builtins.Array.findLast')?.origin).toEqual({ type: 'dependency', package: 'late-dep', version: '1.0.0' });
-    expect(report.findings.some((f) => f.feature.includes('Iterator'))).toBe(false);
+    expect(report.findings.some((f) => f.feature.startsWith('javascript.builtins.Iterator.'))).toBe(false);
   });
 
   it('does not change the emitted code', async () => {

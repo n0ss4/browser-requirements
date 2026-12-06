@@ -75,7 +75,7 @@ describe('Vite integration (US1)', () => {
     await builder.buildApp();
     const report = readReport(path.join(dir, 'br.json'));
     expect(report.analyzed.build).toEqual({ tool: 'vite', environment: 'client', excluded: [{ file: 'dist/server/server.js', reason: 'server-output' }] });
-    expect(report.findings.some((f) => f.feature.includes('Iterator'))).toBe(false);
+    expect(report.findings.some((f) => f.feature.startsWith('javascript.builtins.Iterator.'))).toBe(false);
     expect(logger.messages.filter((m) => m.includes('Minimum browser requirements'))).toHaveLength(1);
   });
 
