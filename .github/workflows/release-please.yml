@@ -1,0 +1,44 @@
+# The next version, from the commits on main: a pull request into main that says what would be
+# released (version in package.json, CHANGELOG.md), and, once it is merged, a draft GitHub release with
+# its tag. Publishing that draft starts release.yml, which stages the package on npm.
+#
+# RELEASE_TOKEN is a fine-grained token of a repository admin, with Contents and Pull requests read and
+# write. Only admins can create release tags, and what the default token does starts no other workflow:
+# neither CI on the release pull request nor anything on the merge back into develop.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ secrets.RELEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: main
+
+  # What a release pull request wrote to main goes back, so develop does not drift from it. A conflict
+  # fails here, to be merged by hand.
+  develop:
+    needs: release-please
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: develop
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - name: Merge main into develop
+        run: |
+          git config user.name "browser-requirements release"
+          git config user.email "release@browser-requirements.invalid"
+          git merge --no-edit -m "chore: merge main into develop" origin/main
+          git push origin develop
