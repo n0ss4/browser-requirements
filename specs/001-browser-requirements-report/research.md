@@ -278,17 +278,25 @@ Spike results:
 
 ## R20. Unique method names in build output (FR-005 exception, Clarification Q2)
 
-- **Decision**: in `--kind output`, an instance call with an unknown receiver is **certain** when all
-  candidate owners for the method name belong to one family. Families: `{Array, TypedArray}`
+- **Decision**: in `--kind output`, an instance call with an unknown receiver is **certain** when the
+  method name is a compound camelCase name (`toSorted`, `findLast`, `replaceAll`, `padStart`) and all
+  candidate owners for it belong to one family. Families: `{Array, TypedArray}`
   (TypedArray's methods mirror Array's, and the spike found identical support data); every other owner
   is its own family. The finding is attributed to the candidate with the earliest support, as for probable
   findings today (R5). Names shared across families stay **probable**. Source analysis is unchanged.
 - **Rationale**: without this, `toSorted` and `findLast`, the clarification's own examples, would stay
   probable because BCD lists them on both Array and TypedArray. 198 of 240 names become eligible; the 42
   shared names (`at`, `includes`, `get`, `has`, …) are the ones most likely to collide with user code.
-- **Risk and check**: the SC-004 benchmark on minified typescript.js must report the new certain findings
-  and their effect on the minimums; a regression test pins the result. A false certain from a user method
-  with a built-in name (spec Edge Cases) can be suppressed.
+- **Benchmark finding (implementation, confirmed by the user)**: without the compound-name condition,
+  minified typescript.js went from Safari 13.1 to 27.3 because its own `.dispose()` methods matched
+  `DisposableStack.prototype.dispose`, and 131 calls to its own `.with()` matched `Array.prototype.with`
+  (Safari 16). Every name that caused trouble was a single word (`dispose`, `with`, `then`, `push`, `test`,
+  `bold`, …); the compound names promoted were all old features. Single-word names therefore stay
+  **probable**; this costs a few distinctive single words (`flat`, `union`), which remain visible as
+  "could rise to". Data-driven, no hand-written list.
+- **Risk and check**: the SC-004 benchmark on minified typescript.js reports the findings promoted by the
+  rule and fails on known false positives; a unit test pins `dispose`/`with`/`push` as probable. A false
+  certain from a user method with a compound built-in name (spec Edge Cases) can be suppressed.
 
 ## R21. Performance and memory for maps
 

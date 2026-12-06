@@ -57,8 +57,15 @@ function earliest(candidates: readonly Feature[]): Feature {
 const family = (owner: string | undefined) => (owner === 'TypedArray' ? 'Array' : owner);
 
 /**
+ * Compound camelCase names (`toSorted`, `findLast`, `replaceAll`) are distinctive. Single words (`dispose`,
+ * `with`, `push`, `then`) are common method names in user code too (research R20, benchmark finding).
+ */
+const isDistinctive = (name: string) => /^[a-z][a-z0-9]*[A-Z]/.test(name);
+
+/**
  * `receiver.member(...)`: certain when the receiver type is known locally, otherwise probable. In build
- * output, an unknown receiver is certain when every candidate owner is in one family (FR-005, R20).
+ * output, an unknown receiver is certain when the name is distinctive and every candidate owner is in one
+ * family (FR-005, R20).
  */
 export function detectInstanceCall(member: AstNode, object: AstNode, property: string, ctx: WalkContext): void {
   const candidates = instanceMembers(property);
@@ -71,5 +78,5 @@ export function detectInstanceCall(member: AstNode, object: AstNode, property: s
     return;
   }
   const oneFamily = new Set(candidates.map((c) => family(c.owner))).size === 1;
-  ctx.report(earliest(candidates), member, ctx.kind === 'output' && oneFamily ? 'certain' : 'probable', property);
+  ctx.report(earliest(candidates), member, ctx.kind === 'output' && oneFamily && isDistinctive(property) ? 'certain' : 'probable', property);
 }

@@ -354,10 +354,10 @@ optional chaining, a certain `findLast` attributed to `late-dep` with its origin
 
 ## Phase 9: Polish for Milestone 3
 
-- [ ] T101 Update `scripts/bench.ts`: generate a source map for the minified run (esbuild `transform` of typescript.js with `minify` and `sourcemap: 'external'` written next to it) and analyse it; print the number of findings that are certain only because of the output rule (R20) and the resulting minimums; keep the 60 s limit and the `FORBIDDEN` false-positive check; record results for the PR description (quickstart Scenario 12)
-- [ ] T102 [P] Update `README.md`: Status table (ship-aware done), a "Analyse your build" section (`--kind output`, source maps, dependency names, `Unmapped`, polyfills and `--include-polyfilled`), the glossary rows for **Polyfilled**, **Origin** and **Unmapped**, and the GitHub Action `kind: output` + `build-command` example
-- [ ] T103 [P] Update `contracts/github-action.md` and `action.yml` only if needed so `kind: output` passes no extra flags (maps are automatic); add a note that unmapped files never fail the action
-- [ ] T104 Bump `version` in `package.json` to `0.2.0`; run `pnpm typecheck`, `pnpm test`, `pnpm build`, every quickstart scenario 1–12 and `pnpm bench`; fix any deviation before release
+- [X] T101 Update `scripts/bench.ts`: generate a source map for the minified run (esbuild `transform` of typescript.js with `minify` and `sourcemap: 'external'` written next to it) and analyse it; print the number of findings that are certain only because of the output rule (R20) and the resulting minimums; keep the 60 s limit and the `FORBIDDEN` false-positive check; record results for the PR description (quickstart Scenario 12)
+- [X] T102 [P] Update `README.md`: Status table (ship-aware done), a "Analyse your build" section (`--kind output`, source maps, dependency names, `Unmapped`, polyfills and `--include-polyfilled`), the glossary rows for **Polyfilled**, **Origin** and **Unmapped**, and the GitHub Action `kind: output` + `build-command` example
+- [X] T103 [P] Update `contracts/github-action.md` and `action.yml` only if needed so `kind: output` passes no extra flags (maps are automatic); add a note that unmapped files never fail the action
+- [X] T104 Bump `version` in `package.json` to `0.2.0`; run `pnpm typecheck`, `pnpm test`, `pnpm build`, every quickstart scenario 1–12 and `pnpm bench`; fix any deviation before release
 
 ---
 

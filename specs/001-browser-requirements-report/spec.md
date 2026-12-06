@@ -60,7 +60,7 @@ None of the tools above answers, in one report:
 ### Session 2026-12-06
 
 - Q: How should the tool decide that a feature is "covered by an included polyfill"? → A: Both: a feature is polyfilled when a known polyfill package (core-js, es-shims and similar, recognized through source maps or module paths) or a code pattern that installs the missing feature (`if (!X) X = …`, `Object.defineProperty(proto, 'name', …)`) provides it.
-- Q: In minified build output, should a method call like `e.toSorted()` count as "certain" when its name matches only one built-in method, even though the receiver's type is unknown? → A: Yes, in build output only: a method name that belongs to exactly one built-in is certain; names shared by several built-ins (`at`, `includes`) stay probable. Source analysis keeps the existing rule.
+- Q: In minified build output, should a method call like `e.toSorted()` count as "certain" when its name matches only one built-in method, even though the receiver's type is unknown? → A: Yes, in build output only: a method name that belongs to exactly one built-in is certain; names shared by several built-ins (`at`, `includes`) stay probable. Source analysis keeps the existing rule. *Refined during implementation (benchmark): only compound camelCase names count (`toSorted`, `findLast`, `replaceAll`); single-word names (`dispose`, `with`, `push`) stay probable, because minified TypeScript's own `.dispose()` and `.with()` methods raised its Safari minimum from 13.1 to 27.3. Confirmed by the user.*
 - Q: When a bundle has no source map, or its source map is missing or broken, what should the report do with that file's findings? → A: Analyze it and report findings at their build-output location with origin "unknown", plus a warning naming the file and why mapping failed (no map, map not found, invalid map).
 - Q: When a finding comes from a dependency, how should the report identify that dependency? → A: By package name taken from the `node_modules/...` path in the source map, plus its version when the installed package's `package.json` can be read; otherwise the name alone.
 - Q: When a polyfill for a feature appears in one file, is the feature polyfilled everywhere in the analysis or only in that file or chunk? → A: Everywhere: a polyfill found in any analyzed file covers that feature in all of them, and the report names the file where it was found.
@@ -228,9 +228,9 @@ reported minimums to the next-limiting feature and changes the coverage figure a
 - Files cannot be parsed (syntax error, unsupported language): they are listed as skipped with the
   reason; the analysis does not abort.
 - Construct names that collide with user code (a custom `.at()` method on a class): reported as
-  "probable", never "certain". In build output, a user method whose name belongs to exactly one
-  built-in (a custom `.toSorted()`) is reported as "certain"; this accepted trade-off can be
-  corrected with a suppression.
+  "probable", never "certain". In build output, a user method whose compound name belongs to exactly
+  one built-in (a custom `.toSorted()`) is reported as "certain"; this accepted trade-off can be
+  corrected with a suppression. Single-word names (a custom `.dispose()` or `.with()`) stay "probable".
 - Identifiers inside strings or comments: never reported.
 - The base revision of a comparison cannot be analyzed (it does not build): the comparison reports
   that it could not run and why, instead of reporting "no change".
@@ -255,10 +255,11 @@ reported minimums to the next-limiting feature and changes the coverage figure a
 - **FR-005**: Every finding MUST carry a confidence level: "certain" or "probable". Headline
   minimums, revision comparisons (FR-007), and target checks (FR-009) MUST use only "certain"
   findings; the report MUST list probable findings separately with the minimum they "could
-  raise" each browser to. Exception for build output only: a method call whose name belongs to
-  exactly one built-in (e.g. `toSorted`, `findLast`, `replaceAll`) is "certain" even when its
-  receiver's type is unknown; names shared by several built-ins (e.g. `at`, `includes`) stay
-  "probable". Source analysis keeps the receiver-type rule.
+  raise" each browser to. Exception for build output only: a method call whose name is a compound
+  camelCase name belonging to exactly one built-in (e.g. `toSorted`, `findLast`, `replaceAll`) is
+  "certain" even when its receiver's type is unknown; names shared by several built-ins (e.g. `at`,
+  `includes`) and single-word names (e.g. `dispose`, `with`, `push`) stay "probable". Source analysis
+  keeps the receiver-type rule.
 - **FR-006**: The system MUST record, in every report, the versions of the compatibility and usage
   datasets used.
 - **FR-007**: The system MUST compare the minimums of two revisions of a project and report every

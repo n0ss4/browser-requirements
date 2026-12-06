@@ -36,6 +36,10 @@ Composite action defined in `action.yml` at the repository root, used as
 5. If the base cannot be analysed, posts a comment saying the comparison could not run and why, and
    the step fails (never reports "no change").
 6. Required permissions: `contents: read`, `pull-requests: write`.
+7. With `kind: output` (Milestone 3) no extra input is needed: source maps are found and used
+   automatically, dependency findings name their package in the comment, and polyfilled features do not
+   raise the minimums. Files without a usable map never fail the action; they are analysed at their build
+   locations.
 
 Example workflow:
 

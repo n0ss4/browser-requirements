@@ -23,6 +23,13 @@ describe('unknown receivers in build output (FR-005 exception, research R20)', (
     expect(includes?.confidence).toBe('probable');
   });
 
+  it('stays probable for single-word names, which user code often reuses (benchmark finding)', () => {
+    // typescript.js calls its own .dispose() and .with(); counting them raised Safari from 13.1 to 27.3.
+    expect(confidenceOf('output', 'e.dispose();', 'javascript.builtins.DisposableStack.dispose')).toBe('probable');
+    expect(confidenceOf('output', 'e.with(0, 1);', 'javascript.builtins.Array.with')).toBe('probable');
+    expect(scanAs('output', 'e.push(1);')[0]?.confidence).toBe('probable');
+  });
+
   it('keeps the Milestone 1 rule in source mode', () => {
     expect(confidenceOf('source', 'e.toSorted();', 'javascript.builtins.Array.toSorted')).toBe('probable');
     expect(confidenceOf('source', 'e.findLast(x => x);', 'javascript.builtins.Array.findLast')).toBe('probable');
