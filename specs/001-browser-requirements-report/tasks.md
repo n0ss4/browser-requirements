@@ -1,9 +1,9 @@
 ---
 
-description: "Task list for Browser Requirements Report, Milestone 1 (US1 + US2, done) and Milestone 3 (US3)"
+description: "Task list for Browser Requirements Report, Milestones 1 (US1 + US2) and 3 (US3), done, and Milestone 4 (US4)"
 ---
 
-# Tasks: Browser Requirements Report (Milestones 1 and 3)
+# Tasks: Browser Requirements Report (Milestones 1, 3 and 4)
 
 **Input**: Design documents from `specs/001-browser-requirements-report/`
 
@@ -11,7 +11,8 @@ description: "Task list for Browser Requirements Report, Milestone 1 (US1 + US2,
 [data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
 
 **Scope**: Milestone 1 = User Story 1 (P1) and User Story 2 (P2), Phases 1–5, complete in 0.1.
-Milestone 3 = User Story 3 (P3), Phases 6–9 at the end of this file. US4–US5 will get their own task lists.
+Milestone 3 = User Story 3 (P3), Phases 6–9, complete in 0.2. Milestone 4 = User Story 4 (P4), Phases 10–15
+at the end of this file. US5 will get its own task list.
 
 **Tests**: Included and mandatory. Constitution principle VI requires fixtures that prove each detector
 fires on the construct and not on look-alikes, written before the implementation and failing first.
@@ -388,3 +389,185 @@ Phase 9:  T102 README ∥ T103 action docs
    dependency code moves the minimums. Validate with Scenarios 8, 9, 11 and the benchmark before going on.
 3. Phase 8 → polyfills stop inflating the minimums (Scenario 10).
 4. Phase 9 → docs, benchmark, release `0.2.0`.
+
+---
+
+# Milestone 4: User Story 4 - Publish and inherit minimums through a compatibility manifest (Priority: P4)
+
+**Input**: plan.md "Milestone 4 iteration" (including "Decisions to confirm", confirmed by the user on
+2026-12-06), research.md R22–R29, data-model.md "Milestone 4 changes", contracts/ (new
+`manifest.schema.json` and `manifest-spec.md`, report schema 1.2.0, comparison `inheritedCause`, config
+`inherit`/`inheritDevDependencies`, cli.md `manifest` command and "Inherited manifests", library-api.md,
+github-action.md item 8), quickstart.md Scenarios 13–18.
+
+**Goal**: a library generates its manifest (`package.json` → `browserRequirements`) from the computed
+minimums and keeps it up to date; an application's analysis walks its production dependency graph, merges
+every valid manifest attributed to its package and dataset, prefers the analysis for dependencies actually
+bundled (flagging disagreements), and comparisons and target checks name the package responsible.
+
+**Independent Test** (spec US4): generate a manifest from `tests/fixtures/manifest/lib`, and confirm that
+analysing `tests/fixtures/manifest/app` (which depends on that library through a committed `node_modules`)
+reports the library's minimums, cites the manifest and its dataset version as their source
+(quickstart Scenarios 13 and 15).
+
+**Tests**: mandatory, written first and failing first (constitution VI), as in Milestones 1 and 3.
+
+**Conventions added for this milestone**:
+
+- "Manifest" always means the value of `browserRequirements` in a `package.json` (research R22).
+- Manifest paths in reports are root-relative POSIX paths of the `package.json` where resolution first
+  found the package (never real paths, never absolute; may start with `../`).
+- "Consumer package" = the nearest `package.json` at or above the deepest directory common to the analysed
+  paths (research R25 step 1).
+- Support ordering everywhere: `null` < versions < `"unknown"` < `"not-supported"` (`compareSupport` /
+  `maxSupport` in `src/model/version.ts`; treat `null` as lowest).
+
+---
+
+## Phase 10: Setup and foundation for Milestone 4
+
+**Purpose**: fixtures, types, schemas 1.2.0 / manifest 1.0.0 with `inherited` always `disabled`. Plan
+delivery order step 1.
+
+**⚠️ CRITICAL**: Phases 11–14 depend on this phase.
+
+- [ ] T105 [P] [US4] Create the library fixtures: `tests/fixtures/manifest/lib/package.json` (`{ "name": "list-utils", "version": "2.0.0", "main": "dist/index.js", "files": ["dist"] }` written with 2-space indentation and a final newline, no `browserRequirements`), `tests/fixtures/manifest/lib/dist/index.js` (`export const sortDesc = (xs) => [...xs].toSorted((a, b) => b - a);` on a spread array literal so `toSorted` is certain in source and output mode, plus `export const first = (xs) => xs[0];`); `tests/fixtures/manifest/lib-stale/` with the same `dist/index.js` and a `package.json` whose `browserRequirements` is a valid manifest except `browsers.safari.minimum` = `"15.4"` and `limitedBy` = `["javascript.builtins.Array.at"]`
+- [ ] T106 [P] [US4] Create the application fixture `tests/fixtures/manifest/app/`: `package.json` with `dependencies` `{ "list-utils": "^2.0.0", "plain-dep": "^1.0.0", "bad-lib": "^0.1.0", "missing-dep": "^1.0.0" }` and `devDependencies` `{ "dev-only": "^1.0.0" }`; `src/main.js` using `[1, 2, 3].at(-1)` (certain, Safari 15.4); committed `node_modules/`: `list-utils/package.json` (`version` `2.0.0`, valid manifest with `datasets["browser-compat-data"]` = `"7.2.0"`, `generator.version` `"0.3.0"`, `analyzed` `"output"`, Safari/Safari iOS 16, Chrome/Edge 110, Firefox 115, every other default browser present, all limited by `javascript.builtins.Array.toSorted`), `plain-dep/package.json` (`version` `1.0.0`, no manifest, `dependencies` `{ "deep-dep": "^1.0.0" }`), `deep-dep/package.json` (`version` `1.2.0`, manifest listing **only** `chrome` 117 and `firefox` 119, both limited by `javascript.builtins.Object.groupBy`), `bad-lib/package.json` (`version` `0.1.0`, manifest with `schemaVersion` `"2.0.0"`), `dev-only/package.json` (`version` `1.0.0`, manifest with Safari 18); no `missing-dep` directory. Each fixture package has an `index.js` (`export {};`). Add `!tests/fixtures/manifest/**/node_modules/` and `!tests/fixtures/manifest/bundled/dist/` to `.gitignore` after the Milestone 3 rules
+- [ ] T107 [P] [US4] Create the bundled fixture sources `tests/fixtures/manifest/bundled/`: `package.json` with `dependencies` `{ "lagging-lib": "^1.0.0", "shaken-lib": "^1.0.0", "external-lib": "^1.0.0" }`; `src/main.js` importing `lastBig` from `lagging-lib` and `double` from `shaken-lib`; `node_modules/lagging-lib/` (`version` `1.0.0`, manifest Safari/Safari iOS `"15"`, `index.js` exporting `lastBig = (xs) => xs.findLast((x) => x > 1)`); `node_modules/shaken-lib/` (`version` `1.0.0`, manifest Safari 17.4 limited by `javascript.builtins.Object.groupBy`, `index.js` exporting `double = (x) => x * 2` and `group = (xs) => Object.groupBy(xs, String)`, so tree-shaking drops `group`); `node_modules/external-lib/` (`version` `1.0.0`, manifest Safari 16, never imported)
+- [ ] T108 [US4] Extend `scripts/build-ship-fixture.ts` to also bundle `tests/fixtures/manifest/bundled/src/main.js` with the same esbuild options as the ship bundle (`bundle`, `minify`, `sourcemap: true`, `sourcesContent: true`, `target: 'es2019'`, `format: 'esm'`, `treeShaking: true`, `absWorkingDir` the fixture dir) to `tests/fixtures/manifest/bundled/dist/main.js` + `main.js.map`; run `pnpm fixtures:ship` and commit the outputs; check the map's `sources` contain `node_modules/lagging-lib/index.js` and `node_modules/shaken-lib/index.js` and the bundle contains no `groupBy` (depends on T107)
+- [ ] T109 [US4] Extend `src/model/types.ts` per data-model.md "Milestone 4 changes": `ManifestBrowser` (`minimum: Support | null`, `limitedBy: FeatureId[]`, `partialSince?: Version`, `couldRiseTo?: { version: Support; feature: FeatureId }`); `Manifest` (`schemaVersion`, `generator: { name: string; version: string }`, `analyzed: 'source' | 'output'`, `datasets: Datasets`, `browsers: Record<BrowserId, ManifestBrowser>`, `where?: Record<FeatureId, string>`, `baseline?: Report['baseline']`, `suppressions?: { feature: FeatureId; reason: string }[]`); `InheritedPackage` (`package`, `version?`, `manifest`, `used: 'manifest' | 'analysis'`, `browsers: Record<BrowserId, Support | null>`, `limitedBy: Record<BrowserId, FeatureId[]>`, `missingBrowsers: BrowserId[]`, `datasets: Record<string, string>`, `analyzed`, `disagreements?: { browser; manifest: Support | null; analysis: Support | null; direction: 'analysis-higher' | 'analysis-lower' }[]`); `Inherited` (`status: 'read' | 'disabled' | 'no-package-json' | 'not-installed'`, `packages`, `withoutManifest: string[]`, `invalid: { package; manifest; reason }[]`, `missing: string[]`); `PackageRef` (`package`, `version?`, `features: FeatureId[]`); `BrowserMinimum.codeMinimum?: Support | null`, `BrowserMinimum.limitedByPackages?: PackageRef[]`, `couldRiseTo.package?: string`; `Report.inherited: Inherited`; `ReportOptions.inheritDevDependencies: boolean`; comparison row `inheritedCause?: { package; version?; baseVersion?; minimum: Support | null; features: FeatureId[] }[]`; `TargetCheck` violation `packages?: PackageRef[]`; `Config.inherit?: boolean`, `Config.inheritDevDependencies?: boolean`; `REPORT_SCHEMA_VERSION = '1.2.0'`, `MANIFEST_SCHEMA_VERSION = '1.0.0'`
+- [ ] T110 [P] Copy the contracts to the published schemas: `contracts/report.schema.json` → `schemas/report-1.json`, `contracts/comparison.schema.json` → `schemas/comparison-1.json`, `contracts/config.schema.json` → `schemas/config-1.json`, and the new `contracts/manifest.schema.json` → `schemas/manifest-1.json` (keep `$id` values)
+- [ ] T111 [US4] Make `src/analysis/analyze.ts` emit `inherited: { status: 'disabled', packages: [], withoutManifest: [], invalid: [], missing: [] }` and `options.inheritDevDependencies` (from `AnalyzeOptions.inheritDevDependencies ?? config.inheritDevDependencies ?? false`); add `inherit?: boolean` and `inheritDevDependencies?: boolean` to `AnalyzeOptions`; accept `inherit` and `inheritDevDependencies` in `src/config/load.ts` validation (booleans only, else `ConfigError`); update `tests/contract/report-schema.test.ts`, `tests/contract/config-schema.test.ts` and `tests/contract/comparison-schema.test.ts` for 1.2.0, and add `tests/contract/manifest-schema.test.ts` that compiles `schemas/manifest-1.json` and validates the example in `contracts/manifest-spec.md` §4 (depends on T109, T110)
+
+**Checkpoint**: `pnpm typecheck` and `pnpm test` pass; every Milestone 1 and 3 test still green; reports
+validate against schema 1.2.0.
+
+---
+
+## Phase 11: Generate and check a manifest (US4 scenario 1, FR-014)
+
+**Purpose**: plan delivery order steps 2–3; quickstart Scenarios 13–14.
+
+### Tests for Phase 11 (write first, must fail)
+
+- [ ] T112 [P] [US4] Write `tests/unit/manifest.test.ts` for `src/model/manifest.ts`: `createManifest(report)` copies `schemaVersion` `1.0.0`, `generator` = `{ name: 'browser-requirements', version: TOOL_VERSION }`, `analyzed` = `report.analyzed.kind`, `datasets` = `report.datasets`, one `browsers` entry per report browser in report order with `minimum` (`codeMinimum ?? minimum`), `limitedBy`, and `partialSince` / `couldRiseTo` only when present (`couldRiseTo.package` dropped); `where[f]` = first counting finding of `f` by location order, formatted `file:line:column` from `generated` when present, else `location`; `where` contains only limiting features; `suppressions` = distinct `(feature, reason)` from suppressed findings and config suppressions with `matched > 0`, sorted by feature; `baseline` copied; the result validates against `schemas/manifest-1.json`. `manifestErrors`: `[]` for the spec example; errors for `schemaVersion` `"2.0.0"` (message contains `unsupported schemaVersion`), missing `browsers`, a `minimum` of `"16a"`, a non-array `limitedBy`; unknown top-level and per-browser properties are accepted. `readManifest(pkg)`: `null` when `browserRequirements` is absent, throws `ManifestError` when invalid. `manifestDiff(published, computed)`: `[]` when equal except `generator.version` and key order; `['missing']`-style message when `published` is `null`; one message per differing browser formatted `safari: 15.4 → 16`, plus messages for differing `datasets`, `analyzed`, `where`, `baseline`, `suppressions`. The validator and Ajv with `schemas/manifest-1.json` agree on every fixture in this file (research R29)
+- [ ] T113 [P] [US4] Write `tests/unit/package-json.test.ts` for `src/output/package-json.ts` `writeManifest(text, manifest)`: keeps 2-space, 4-space and tab indentation; keeps a final newline when present and adds none when absent; replaces an existing `browserRequirements` in place (same key position) and appends a new key last; leaves every other key and value byte-identical; output is deterministic; throws on text that is not a JSON object
+- [ ] T114 [P] [US4] Write `tests/integration/cli-manifest.test.ts` (child processes, temp copies of the fixtures): `manifest tests/fixtures/manifest/lib/dist --kind output` prints JSON equal to `manifest --report <report.json>` for the report of the same analysis, and every browser `minimum` equals the report's (US4-1); in a temp copy of `lib`, `--check` exits 1 and stderr mentions the missing manifest, `--write` exits 0 and only adds `browserRequirements` (the rest of `package.json` unchanged byte for byte), then `--check` exits 0; `lib-stale` `--check` exits 1 and prints `safari: 15.4 → 16`; `--write --check` together exits 2; `--report` combined with paths exits 2; `--write` where no `package.json` is found exits 2; the dependency graph is never read (`manifest` on `tests/fixtures/manifest/app/src` gives Safari 15.4 regardless of its `node_modules`)
+
+### Implementation for Phase 11
+
+- [ ] T115 [US4] Implement `src/model/manifest.ts`: `createManifest(report): Manifest`, `manifestErrors(value): string[]` (hand-written checks mirroring `schemas/manifest-1.json`: required fields, `schemaVersion` `^1\.\d+\.\d+$` else `unsupported schemaVersion <v>`, browser ids `^[a-z][a-z0-9_]*$`, Support values, feature-id pattern, `where` values `^[^\s].*:\d+:\d+$`; unknown properties ignored), `readManifest(packageJson): Manifest | null` (throws `ManifestError` listing the errors), `manifestDiff(published, computed): string[]`, and `class ManifestError extends Error`; key order of the produced object follows the schema (`schemaVersion`, `generator`, `analyzed`, `datasets`, `browsers`, `where`, `baseline`, `suppressions`), to pass T112 (depends on T111)
+- [ ] T116 [P] [US4] Implement `src/output/package-json.ts` `writeManifest(text, manifest): string`: detect indentation from the first indented line (default 2 spaces), parse, set `browserRequirements` preserving key order, `JSON.stringify` with the detected indent, restore the final newline state, to pass T113
+- [ ] T117 [US4] Add a shared `findConsumerPackage(root, paths): string | undefined` to a new `src/analysis/dependencies.ts` (nearest `package.json` at or above the deepest directory common to the resolved analysed paths; a file path uses its directory), with unit cases added to a new `tests/unit/dependencies.test.ts` (`analyze apps/web/dist` finds `apps/web/package.json`; a path with no `package.json` above it returns `undefined`) (depends on T111)
+- [ ] T118 [US4] Add the `manifest [paths...]` command to `src/bin/cli.ts` per contracts/cli.md: the `analyze` options except `--format`, `--details`, `--no-inherit` and `--inherit-dev-dependencies`; `--write`, `--check`, `--report <file>`, `--output <file>`; always analyses with `inherit: false`; `--report` reads the file with the existing `readReport` and refuses paths/analyse options (exit 2); `--write` and `--check` are mutually exclusive (exit 2) and locate `package.json` with `findConsumerPackage` (none → exit 2); `--check` prints each `manifestDiff` line to stderr and sets exit code 1 when not empty; output JSON is `JSON.stringify(manifest, null, 2)` plus newline, to pass T114 (depends on T115, T116, T117)
+- [ ] T119 [US4] Export `createManifest`, `manifestErrors`, `readManifest`, `writeManifest`, `manifestDiff`, `ManifestError`, `MANIFEST_SCHEMA_VERSION` and the types `Manifest`, `Inherited`, `InheritedPackage` from `src/index.ts` (contracts/library-api.md) (depends on T115, T116)
+
+**Checkpoint**: T112–T114 pass; quickstart Scenarios 13 and 14 behave as described.
+
+---
+
+## Phase 12: Inherit dependencies' manifests (US4 scenarios 2–3, FR-015)
+
+**Purpose**: plan delivery order steps 4–5; quickstart Scenario 15.
+
+### Tests for Phase 12 (write first, must fail)
+
+- [ ] T120 [P] [US4] Extend `tests/unit/dependencies.test.ts` for `readDependencies(consumerPackageJson, browsers, { includeDev }): Inherited` on `tests/fixtures/manifest/app`: `status` `read`; `packages` = `deep-dep` (via `plain-dep`, transitive) and `list-utils`, sorted by name, each with `version`, `manifest` path `node_modules/<name>/package.json` relative to the root, `used` `manifest`, `browsers`/`limitedBy` restricted to the requested browsers present in the manifest, `missingBrowsers` (for `deep-dep`: every requested browser except `chrome` and `firefox`), `datasets`, `analyzed`; `withoutManifest` = `['plain-dep']`; `invalid` = `[{ package: 'bad-lib', manifest: 'node_modules/bad-lib/package.json', reason }]` with `reason` containing `unsupported schemaVersion`; `missing` = `['missing-dep']`; `dev-only` absent unless `includeDev` is true. Temp-dir cases (created in the test; `fs.symlinkSync(target, link, 'junction')` so they run on Windows): a pnpm layout (`node_modules/a` → `node_modules/.pnpm/a@1.0.0/node_modules/a`, whose dependency `b` is a sibling under `.pnpm/a@1.0.0/node_modules/b`) resolves `b` and reports `a`'s manifest path as `node_modules/a/package.json`; a hoisted layout resolves a dependency from a parent `node_modules`; a dependency cycle `a → b → a` terminates and lists each once; an unresolved `optionalDependencies` entry is not `missing`; `peerDependencies` are not followed; a consumer with declared dependencies but no `node_modules` → `status` `not-installed` with empty lists; no consumer `package.json` → `status` `no-package-json`; two runs give deep-equal results
+- [ ] T121 [P] [US4] Extend `tests/unit/minimums.test.ts` for merging (research R26): with inherited packages, `minimum` is the max of the code minimum and each `used: 'manifest'` package's minimum; `codeMinimum` holds the code-only value; `limitedByPackages` lists every package whose minimum equals `minimum` (ties with code features keep both `limitedBy` and `limitedByPackages`; sorted by package; `features` = the package's `limitedBy[browser]`); a minimum set only by a package has `limitedBy: []`; `not-supported` and `unknown` from a manifest win per the Support ordering; a browser absent from a package contributes nothing; packages with `used: 'analysis'` contribute nothing; `couldRiseTo` considers manifests' `couldRiseTo` and sets `package`; without inheritance (`status` ≠ `read`) neither `codeMinimum` nor `limitedByPackages` is present
+- [ ] T122 [P] [US4] Write `tests/unit/baseline-inherited.test.ts`: the merged Baseline status is the weakest of the code and the used manifests (`false` < `low` < `high`), the year the latest; a manifest without `baseline` leaves the code's status unchanged
+- [ ] T123 [P] [US4] Extend `tests/unit/targets.test.ts`: a target broken by an inherited minimum yields a violation whose `packages` names the package, its version and features; a target broken by both code and a package lists both `features`/`findings` and `packages`
+- [ ] T124 [P] [US4] Write `tests/integration/analyze-inherit.test.ts` (library `analyze` with `root` `tests/fixtures/manifest/app` and paths `['src']`, and again with `root` the repository root and paths `['tests/fixtures/manifest/app/src']` giving the same `inherited` apart from path prefixes): Chrome 117 and Firefox 119 limited by `deep-dep`; Safari 16 limited by `list-utils` with `codeMinimum` `15.4`; `inherited.packages[list-utils].datasets["browser-compat-data"]` is `7.2.0` (US4-3); `inheritDevDependencies: true` → Safari 18 limited by `dev-only`; `inherit: false` → Safari 15.4 and `status` `disabled`; config `{ "inherit": false }` has the same effect; existing fixtures keep their minimums: `ship` (its `package.json` declares no dependencies) gets `status` `read` with empty lists, and `incident` (no `package.json` of its own, so the repository's `package.json` is the consumer package) gets `status` `read`, no `packages` (none of the tool's dependencies publishes a manifest) and unchanged minimums; any existing test that compares whole reports is updated to ignore or expect the new `inherited` section; output validates against `schemas/report-1.json`; two runs are byte-identical as JSON
+- [ ] T125 [P] [US4] Extend `tests/integration/cli-analyze.test.ts`: in `tests/fixtures/manifest/app`, `analyze src` prints the Safari row with `list-utils 2.0.0 (manifest, BCD 7.2.0)` in the "Where" column, an `Inherited:` line with the counts (manifests used, dependencies without a manifest), `Invalid manifests: bad-lib 0.1.0 (unsupported schemaVersion 2.0.0)`; `--details` lists each inherited package with minimums, limiting features and datasets and the names in `withoutManifest` and `missing`; `--no-inherit` removes the section; a fresh copy without `node_modules` prints `Inherited: none (dependencies are declared but not installed)`; `check src --targets "safari >= 15.4"` exits 1 naming `list-utils 2.0.0` and `toSorted`
+
+### Implementation for Phase 12
+
+- [ ] T126 [US4] Implement `readDependencies` in `src/analysis/dependencies.ts` per research R25 and R29: runtime roots `dependencies` + `optionalDependencies` (+ `devDependencies` of the consumer only when `includeDev`); Node-style lookup of `node_modules/<name>/package.json` from the requiring directory upward; dedupe and recurse by `fs.realpathSync` of the package directory, resolving its own dependencies from the real path; cache each parsed `package.json` by real path; classify into `packages` (via `readManifest`), `withoutManifest`, `invalid` (catching `ManifestError` and unreadable JSON), `missing` (non-optional, unresolved); manifest paths root-relative POSIX of the first-found location; sort every list by package name; never read anything but `package.json` files, to pass T120 (depends on T115, T117)
+- [ ] T127 [US4] Merge inherited minimums in `src/model/minimums.ts`: `computeMinimums(findings, browsers, lookup, options, inherited?)` adds `codeMinimum`, `limitedByPackages` and package-aware `couldRiseTo` when `inherited?.status === 'read'` (only `used: 'manifest'` packages), and in `src/model/baseline.ts` merge manifests' `baseline`, to pass T121 and T122 (depends on T109)
+- [ ] T128 [US4] Wire inheritance into `src/analysis/analyze.ts`: `inherit = options.inherit ?? config.inherit ?? true`; when on, call `findConsumerPackage(root, paths)` and `readDependencies` (status `no-package-json` when none); pass `inherited` to `computeMinimums` and `computeBaseline`; emit `report.inherited` (to pass T124) (depends on T126, T127)
+- [ ] T129 [US4] Make `src/model/targets.ts` `checkTargets` add `packages` to violations from `limitedByPackages` of the violating browser (to pass T123) (depends on T127)
+- [ ] T130 [US4] Add `--no-inherit` and `--inherit-dev-dependencies` to `analyze` and `check` in `src/bin/cli.ts` (commander `--no-inherit` gives `inherit: false`; pass `undefined` when the flag is absent so the config applies) and pass them through `src/index.ts`; update `src/output/text.ts`: "Where" column shows `<package> <version> (manifest)` for rows limited only by a package, adding `, BCD <v>` when the manifest's `browser-compat-data` differs from the report's; print the `Inherited:` / `Invalid manifests:` lines from contracts/cli.md after the table (or the `not-installed` line); `--details` lists packages, `withoutManifest` and `missing`; `targetCheckToText` names packages in violations, to pass T125 (depends on T128, T129)
+
+**Checkpoint**: T120–T125 pass; quickstart Scenario 15 behaves as described.
+
+---
+
+## Phase 13: Bundled and declared dependencies (US4 scenario 4)
+
+**Purpose**: plan delivery order step 6; quickstart Scenario 16.
+
+### Tests for Phase 13 (write first, must fail)
+
+- [ ] T131 [P] [US4] Write `tests/integration/analyze-bundled.test.ts` (library `analyze` with `root` `tests/fixtures/manifest/bundled`, paths `['dist']`, `kind: 'output'`): `lagging-lib` has `used: 'analysis'` and a `disagreements` entry `{ browser: 'safari', manifest: '15', analysis: '15.4', direction: 'analysis-higher' }` (and the same for `safari_ios`); its `findLast` finding (origin `lagging-lib`) sets Safari 15.4 and its manifest is not in `limitedByPackages`; `shaken-lib` has `used: 'analysis'` with `analysis-lower` disagreements and its Safari 17.4 does not raise the minimum; `external-lib` has `used: 'manifest'` and sets Safari 16 through `limitedByPackages`; in `kind: 'source'` on `src`, all three are `used: 'manifest'` and no `disagreements` exist; output validates against schema 1.2.0
+- [ ] T132 [P] [US4] Extend `tests/integration/cli-analyze-output.test.ts`: in `tests/fixtures/manifest/bundled`, `analyze dist --kind output` prints the warning line `⚠ lagging-lib 1.0.0: the bundled code needs Safari 15.4, its manifest says 15 (manifest ignored, analysis used)` and no line for `shaken-lib`; `--details` shows the `shaken-lib` `analysis-lower` disagreement
+
+### Implementation for Phase 13
+
+- [ ] T133 [US4] Expose the package names found in map `sources` from `src/analysis/polyfills.ts` (or a helper next to `polyfillsFromSources`, reusing `packageOf` from `src/analysis/origin.ts`) and collect them across files in `src/analysis/analyze.ts` (depends on T128)
+- [ ] T134 [US4] In `src/analysis/analyze.ts`, for `kind: 'output'`: mark inherited packages whose name was seen in map sources `used: 'analysis'`; compute each such package's own minimum per browser with `computeMinimums` over the findings whose `origin` is that package (same count options); record `disagreements` where it differs from the manifest (`analysis-higher` / `analysis-lower`, skipping browsers missing from the manifest); also read manifests of packages seen in maps but not in the dependency graph, through the same resolution from the consumer directory, so they are compared too; then compute the report minimums (packages with `used: 'analysis'` excluded), to pass T131 (depends on T133)
+- [ ] T135 [US4] Update `src/output/text.ts`: the `⚠` warning line per `analysis-higher` package after the `Inherited:` line; `analysis-lower` disagreements in `--details` only, to pass T132 (depends on T134)
+
+**Checkpoint**: T131–T132 pass; quickstart Scenario 16 behaves as described.
+
+---
+
+## Phase 14: Comparisons with inherited minimums (R28)
+
+**Purpose**: plan delivery order step 7 (code part); quickstart Scenario 17.
+
+### Tests for Phase 14 (write first, must fail)
+
+- [ ] T136 [P] [US4] Extend `tests/unit/compare.test.ts`: base and head both `status: 'read'`, `list-utils` 1.4.0 (Safari 15.4) → 2.0.0 (Safari 16) gives Safari `raised` with `inheritedCause` `[{ package: 'list-utils', version: '2.0.0', baseVersion: '1.4.0', minimum: '16', features: ['javascript.builtins.Array.toSorted'] }]` and `cause` empty when no code feature changed; removing the dependency gives `lowered` with an `inheritedCause` naming it; base `not-installed` and head `read` (or different `options.inheritDevDependencies`) compare `codeMinimum ?? minimum` on both sides, `changed` is `false` when code is equal, and `warnings` explains the different inheritance; a new `analysis-higher` disagreement in head adds a warning; 1.1.0 reports (no `inherited`) compare as before
+- [ ] T137 [P] [US4] Extend `tests/integration/cli-compare.test.ts`: Markdown for the `list-utils` upgrade contains `list-utils 1.4.0 → 2.0.0 (manifest)` and `Array.prototype.toSorted`; comparing the `app` report with its `--no-inherit` report prints nothing in Markdown and the JSON has the warning (quickstart Scenario 17)
+
+### Implementation for Phase 14
+
+- [ ] T138 [US4] Update `src/model/compare.ts`: `inheritedCause` from `limitedByPackages` (raised: packages limiting head not limiting base at that value, with `baseVersion` from base's `inherited.packages`; lowered: packages limiting base no longer limiting head); fallback to `codeMinimum ?? minimum` with a warning when `inherited.status` (missing = `disabled`) or `options.inheritDevDependencies` differ; warning for new `analysis-higher` disagreements, to pass T136 (depends on T127)
+- [ ] T139 [US4] Update `src/output/markdown.ts` (`comparisonToMarkdown`, `comparisonToText`): render `inheritedCause` as `<package> <baseVersion> → <version> (manifest): <feature names>` (or `<package> <version> (manifest)` without a base version) and print `warnings` under the table, to pass T137 (depends on T138)
+
+**Checkpoint**: T136–T137 pass; quickstart Scenario 17 behaves as described.
+
+---
+
+## Phase 15: Polish for Milestone 4
+
+- [ ] T140 Update `scripts/bench.ts`: time `findConsumerPackage` + `readDependencies` on the repository's own installed `node_modules` (with `includeDev: true`) and print the number of packages read and the time; keep the 60 s limit (quickstart Scenario 18)
+- [ ] T141 [P] Publish the standalone specification: copy `specs/001-browser-requirements-report/contracts/manifest-spec.md` to `docs/manifest-spec.md` (fix relative links to `../schemas/manifest-1.json`), and link it from `docs/README.md` and `README.md`
+- [ ] T142 [P] Update the user docs: `docs/cli.md` (`manifest` command, `--no-inherit`, `--inherit-dev-dependencies`, the `Inherited` section), `docs/configuration.md` (`inherit`, `inheritDevDependencies`), `docs/api.md` (manifest functions), `docs/reading-the-report.md` (`inherited`, `codeMinimum`, `limitedByPackages`, disagreements), `docs/recipes.md` (library release flow: `manifest dist --kind output --write` when preparing a release, `--check` in `prepublishOnly`), `docs/ci.md` and `contracts/github-action.md` alignment (build-command must install dependencies for the base); README Status table (manifest done)
+- [ ] T143 [P] Mark `docs/VISION.md` §1 as shipped, noting the differences from the proposal (`schemaVersion` string, per-browser objects, `manifest` command instead of `publish`)
+- [ ] T144 Bump `version` in `package.json` to `0.3.0`; run `pnpm typecheck`, `pnpm test`, `pnpm build`, every quickstart scenario 1–18 and `pnpm bench`; fix any deviation before release
+
+---
+
+## Milestone 4 dependencies & execution order
+
+- **Phase 10** first: T105, T106, T107 in parallel; T107 → T108; T109 ∥ T110 → T111.
+- **Phase 11** after Phase 10: tests T112–T114 in parallel; T115 ∥ T116 ∥ T117 → T118; T119 after T115/T116.
+- **Phase 12** after T115 and T117: tests T120–T125 in parallel; T126 ∥ T127 → T128 → T129 → T130.
+- **Phase 13** after T128: tests T131–T132 in parallel; T133 → T134 → T135.
+- **Phase 14** after T127 (can run in parallel with Phase 13): T136, T137 → T138 → T139.
+- **Phase 15** after Phases 11–14.
+- `src/analysis/analyze.ts` is touched by T111, T128, T133 and T134; `src/bin/cli.ts` by T118 and T130;
+  `src/output/text.ts` by T130 and T135; `src/model/minimums.ts` by T127 only: do those sequentially.
+
+## Milestone 4 parallel examples
+
+```text
+Phase 10: T105 lib fixtures · T106 app fixture · T107 bundled fixture · T110 schemas
+Phase 11: T112 manifest.test · T113 package-json.test · T114 cli-manifest.test
+          then T115 manifest.ts ∥ T116 package-json.ts ∥ T117 findConsumerPackage
+Phase 12: T120 dependencies · T121 minimums · T122 baseline · T123 targets · T124 analyze-inherit · T125 cli-analyze
+          then T126 readDependencies ∥ T127 merge
+Phase 13 ∥ Phase 14: T131/T132 bundled tests · T136/T137 compare tests
+Phase 15: T141 spec doc ∥ T142 user docs ∥ T143 VISION
+```
+
+## Milestone 4 implementation strategy
+
+1. Phase 10 → nothing changes for users; schema 1.2.0 and manifest 1.0.0 in place.
+2. Phase 11 → **first useful increment for library authors**: `manifest --write` / `--check` (Scenarios 13–14).
+   Can be released alone, since producing manifests does not need consumers.
+3. Phase 12 → **the convention closes the loop**: applications inherit manifests (Scenario 15, US4
+   independent test). Validate with the benchmark before going on.
+4. Phase 13 → bundled dependencies prefer the analysis and flag disagreements (Scenario 16).
+5. Phase 14 → PR comments name the dependency upgrade responsible (Scenario 17).
+6. Phase 15 → standalone spec published, docs, benchmark, release `0.3.0`.
