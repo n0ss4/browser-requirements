@@ -34,7 +34,7 @@ describe('finding a source map (research R16)', () => {
   });
 
   it('falls back to <file>.map when there is no comment', () => {
-    fs.writeFileSync(path.join(tmp, 'hidden.js'), read('dist/main.js').replace(/\/\/# sourceMappingURL=.*\n?$/, ''));
+    fs.writeFileSync(path.join(tmp, 'hidden.js'), read('dist/main.js').replace(/\/\/# sourceMappingURL=[^\r\n]*(\r?\n)?$/, ''));
     fs.writeFileSync(path.join(tmp, 'hidden.js.map'), read('dist/main.js.map'));
     expect('map' in load('hidden.js', tmp)).toBe(true);
   });

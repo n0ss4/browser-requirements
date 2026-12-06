@@ -34,7 +34,7 @@ const reset = (dir: string) => {
 };
 
 const { code, map } = await bundle();
-const body = code.replace(/\n\/\/# sourceMappingURL=.*\n?$/, '\n');
+const body = code.replace(/\n\/\/# sourceMappingURL=[^\r\n]*\r?\n?$/, '\n');
 
 // dist/: the normal case, a bundle with an external map.
 reset('dist');
