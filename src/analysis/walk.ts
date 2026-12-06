@@ -1,12 +1,13 @@
 import { byId } from '../data/features.js';
 import { SYNTAX_FEATURES } from '../data/syntax-map.js';
-import type { Finding } from '../model/types.js';
+import type { FeatureId, Finding, Location } from '../model/types.js';
 import { type AstNode, isNode, memberName, unwrap } from './ast.js';
 import type { WalkContext } from './context.js';
 import { detectInstanceCall, recordReceiver } from './detectors/builtins.js';
 import { detectSyntax } from './detectors/syntax.js';
 import { detectGlobalIdentifier, detectGlobalMember } from './detectors/web-apis.js';
 import { guardedNames } from './guards.js';
+import { detectInstalls, specifierOf } from './installs.js';
 import { type ParseError, type ParsedFile, parseFile } from './parse.js';
 import { analyzeScopes } from './scope.js';
 import { isWriteOnly } from './writes.js';
@@ -29,8 +30,22 @@ export interface AnalyzeSourceOptions {
   kind?: 'source' | 'output';
 }
 
+/** A feature installed by a polyfill pattern in this file (research R19). */
+export interface Install {
+  feature: FeatureId;
+  location: Location;
+}
+
+/** A module specifier imported or required by this file. */
+export interface Specifier {
+  value: string;
+  location: Location;
+}
+
 export interface FileAnalysis {
   findings: Finding[];
+  installs: Install[];
+  specifiers: Specifier[];
   errors: ParseError[];
   parsed: ParsedFile;
 }
@@ -38,10 +53,13 @@ export interface FileAnalysis {
 /** Parses one file and returns its findings (unsorted). Files with syntax errors yield no findings. */
 export function analyzeSource(file: string, code: string, options: AnalyzeSourceOptions = {}): FileAnalysis {
   const parsed = parseFile(file, code);
-  if (parsed.errors.length > 0) return { findings: [], errors: parsed.errors, parsed };
+  if (parsed.errors.length > 0) return { findings: [], installs: [], specifiers: [], errors: parsed.errors, parsed };
 
   const { globals, declarationCounts } = analyzeScopes(parsed.program, file);
   const findings: Finding[] = [];
+  const installs: Install[] = [];
+  const specifiers: Specifier[] = [];
+  const at = (node: { start: number }): Location => ({ file, ...parsed.locate(node.start) });
   const ctx: WalkContext = {
     file,
     kind: options.kind ?? 'source',
@@ -52,8 +70,14 @@ export function analyzeSource(file: string, code: string, options: AnalyzeSource
     typeofDepth: 0,
     functionDepth: 0,
     findings,
-    report(feature, at, confidence, guardKey, name) {
-      const location = { file, ...parsed.locate(at.start) };
+    install(feature, node) {
+      installs.push({ feature: feature.id, location: at(node) });
+    },
+    specifier(value, node) {
+      specifiers.push({ value, location: at(node) });
+    },
+    report(feature, node, confidence, guardKey, name) {
+      const location = at(node);
       findings.push({
         feature: feature.id,
         name: name ?? feature.name,
@@ -67,7 +91,7 @@ export function analyzeSource(file: string, code: string, options: AnalyzeSource
   };
 
   visit(parsed.program as unknown as AstNode, null, ctx);
-  return { findings, errors: [], parsed };
+  return { findings, installs, specifiers, errors: [], parsed };
 }
 
 function isTypeOnly(node: AstNode): boolean {
@@ -99,6 +123,10 @@ function visitChildren(node: AstNode, ctx: WalkContext): void {
 
 function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
   if (isTypeOnly(node)) return;
+
+  detectInstalls(node, ctx);
+  const specifier = specifierOf(node, ctx);
+  if (specifier !== null) ctx.specifier(specifier, node);
 
   for (const key of detectSyntax(node, parent, ctx.functionDepth)) {
     const { id, name } = SYNTAX_FEATURES[key]!;

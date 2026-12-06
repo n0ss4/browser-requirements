@@ -44,6 +44,7 @@ interface AnalyzeFlags {
   config?: string;
   ignore?: string[];
   details?: boolean;
+  includePolyfilled?: boolean;
 }
 
 const program = new Command()
@@ -62,13 +63,14 @@ function analyzeOptions(command: Command, withFormat: string[]): Command {
     .addOption(new Option('--kind <kind>', 'what is being analysed').choices(['source', 'output']).default('source'))
     .option('--config <file>', 'configuration file (default: browser-requirements.config.json, if present)')
     .option('--ignore <glob>', 'extra ignore glob (repeatable)', collect)
-    .option('--details', 'text format: show next limiting features and all findings');
+    .option('--details', 'text format: show next limiting features and all findings')
+    .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums');
 }
 
 analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json']).action(
   async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' }) => {
     if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
-    const report = await analyze({ paths, browsers: opts.browsers, kind: opts.kind, ignore: opts.ignore, config: opts.config });
+    const report = await analyze({ paths, browsers: opts.browsers, kind: opts.kind, ignore: opts.ignore, config: opts.config, includePolyfilled: opts.includePolyfilled });
     const color = !opts.output && opts.format === 'text' && shouldColor();
     write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
   },
@@ -99,7 +101,7 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
       throw new UsageError(`invalid targets: ${(error as Error).message}`);
     }
     const browsers = opts.browsers ?? targetBrowsers(targets);
-    const report = await analyze({ paths, browsers, kind: opts.kind, ignore: opts.ignore, config: configFile ? config : undefined, root });
+    const report = await analyze({ paths, browsers, kind: opts.kind, ignore: opts.ignore, config: configFile ? config : undefined, root, includePolyfilled: opts.includePolyfilled });
     const check = checkTargets(report, targets);
     if (opts.format === 'json') {
       write(opts.output, `${JSON.stringify({ report, targetCheck: check }, null, 2)}\n`);

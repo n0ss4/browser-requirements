@@ -2,7 +2,7 @@ import Table from 'cli-table3';
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
 import type { BrowserMinimum, Finding, Location, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
-import { counts } from '../model/minimums.js';
+import { countsIn } from '../model/minimums.js';
 import { compareSupport } from '../model/version.js';
 import { styler } from './style.js';
 
@@ -27,9 +27,10 @@ const originNote = (f: Finding) => (f.origin.type === 'dependency' ? ` (${f.orig
 const where = (f: Finding) => position(f.location) + originNote(f);
 const featureName = (id: string, findings: readonly Finding[]) => findings.find((f) => f.feature === id)?.name ?? byId(id)?.name ?? id;
 
-function limitingFindings(row: BrowserMinimum, findings: readonly Finding[]): Finding[] {
+function limitingFindings(row: BrowserMinimum, report: Report): Finding[] {
   const limiting = new Set(row.limitedBy);
-  return findings.filter((f) => limiting.has(f.feature) && counts(f));
+  const counting = countsIn(report);
+  return report.findings.filter((f) => limiting.has(f.feature) && counting(f));
 }
 
 /** Human-readable report (contracts/cli.md). */
@@ -46,7 +47,7 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
 
   const table = new Table({ ...PLAIN_TABLE, head: ['Browser', 'Minimum', 'Limited by', 'Where'].map((h) => s('bold', h)) });
   for (const row of report.browsers) {
-    const limiting = limitingFindings(row, findings);
+    const limiting = limitingFindings(row, report);
     const first = limiting[0];
     const more = limiting.length > 1 ? s('dim', ` (+${limiting.length - 1} more)`) : '';
     const minimum = row.minimum === 'not-supported' ? s('red', 'not supported') : formatSupport(row.minimum);
@@ -79,7 +80,8 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
 
   const guarded = findings.filter((f) => f.guarded).length;
   const suppressed = findings.filter((f) => f.suppressed).length;
-  lines.push(s('dim', `Guarded: ${guarded} · Suppressed: ${suppressed} · Skipped files: ${report.skipped.length}`));
+  const polyfilled = report.polyfills.length > 0 ? ` · Polyfilled: ${report.polyfills.length}${report.options.includePolyfilled ? ' (counted)' : ''}` : '';
+  lines.push(s('dim', `Guarded: ${guarded} · Suppressed: ${suppressed}${polyfilled} · Skipped files: ${report.skipped.length}`));
   // Suppressions are always visible with their reason (constitution IV).
   for (const f of findings.filter((x) => x.suppressed)) {
     lines.push(s('dim', `  suppressed ${f.name} at ${where(f)} (${f.suppressed!.source}): ${f.suppressed!.reason}`));
@@ -98,12 +100,19 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
     if (row.couldRiseTo) out.push(s('yellow', `  could rise to ${formatSupport(row.couldRiseTo.version)} (${featureName(row.couldRiseTo.feature, report.findings)}, probable)`));
   }
 
+  for (const p of report.polyfills) {
+    const how = p.via === 'package' ? `by ${p.package}` : 'by an install pattern at';
+    const name = featureName(p.feature, report.findings);
+    out.push(p.via === 'package' ? `polyfilled ${name} ${how} (${position(p.location)})` : `polyfilled ${name} ${how} ${position(p.location)}`);
+  }
+
   if (report.findings.length > 0) {
     const table = new Table({ ...PLAIN_TABLE, head: ['Where', 'Feature', 'Confidence', 'Notes'].map((h) => s('bold', h)) });
     for (const f of report.findings) {
       const notes = [
         f.guarded ? 'guarded' : '',
         f.suppressed ? `suppressed: ${f.suppressed.reason}` : '',
+        f.polyfilled ? `polyfilled${f.polyfilled.package ? ` (${f.polyfilled.package})` : ''}` : '',
         f.generated ? `built at ${position(f.generated)}` : '',
       ].filter(Boolean).join(', ');
       table.push([where(f), f.name, f.confidence, notes]);

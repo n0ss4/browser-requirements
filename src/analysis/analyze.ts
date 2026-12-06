@@ -6,9 +6,10 @@ import { computeBaseline } from '../model/baseline.js';
 import { computeMinimums } from '../model/minimums.js';
 import { findConfig, loadConfig, validateConfig } from '../config/load.js';
 import { applyConfigSuppressions, applyInlineSuppressions, parseInlineSuppressions } from '../config/suppressions.js';
-import { REPORT_SCHEMA_VERSION, type BrowserId, type Config, type Finding, type Report, type UnmappedFile } from '../model/types.js';
+import { REPORT_SCHEMA_VERSION, type BrowserId, type Config, type Finding, type Location, type Polyfill, type Report, type UnmappedFile } from '../model/types.js';
 import { TOOL_VERSION } from '../version.js';
 import { discoverFiles } from './files.js';
+import { markPolyfilled, mergePolyfills, polyfillsFromInstalls, polyfillsFromSources, polyfillsFromSpecifiers } from './polyfills.js';
 import { originOf, type VersionCache } from './origin.js';
 import { parseFile } from './parse.js';
 import { loadSourceMap, mapPosition, sourceLine, sourceText, type LoadedMap } from './sourcemaps.js';
@@ -47,6 +48,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
   const findings: Finding[] = [];
   const skipped: Report['skipped'] = [];
   const unmapped: UnmappedFile[] = [];
+  const polyfillCandidates: Polyfill[] = [];
   const versions: VersionCache = new Map();
   for (const file of files) {
     let code: string;
@@ -65,18 +67,25 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
     }
     // Throws ConfigError for malformed inline suppressions.
     applyInlineSuppressions(result.findings, parseInlineSuppressions(file, result.parsed));
+    const filePolyfills = [...polyfillsFromSpecifiers(result.specifiers), ...polyfillsFromInstalls(result.installs)];
     if (kind === 'output') {
       // The map is dropped with the AST after each file (research R21).
       const loaded = loadSourceMap(file, code, root);
-      if ('map' in loaded) mapFindings(result.findings, loaded.map, root, versions);
-      else {
+      if ('map' in loaded) {
+        mapFindings(result.findings, loaded.map, root, versions);
+        for (const p of filePolyfills) p.location = mapLocation(p.location, loaded.map);
+        filePolyfills.push(...polyfillsFromSources(loaded.map));
+      } else {
         unmapped.push(loaded.unmapped);
         for (const f of result.findings) f.origin = { type: 'unknown' };
       }
     }
+    polyfillCandidates.push(...filePolyfills);
     findings.push(...result.findings);
   }
   findings.sort(compareFindings);
+  const polyfills = mergePolyfills(polyfillCandidates);
+  markPolyfilled(findings, polyfills);
   const suppressions = applyConfigSuppressions(findings, config.suppressions ?? [], root, configDir);
 
   return {
@@ -84,15 +93,20 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
     tool: { name: 'browser-requirements', version: TOOL_VERSION },
     analyzed: { kind, root: '.', files: files.length },
     datasets: { ...datasets },
-    browsers: computeMinimums(findings, browsers, byId),
-    baseline: computeBaseline(findings, byId),
+    browsers: computeMinimums(findings, browsers, byId, { includePolyfilled }),
+    baseline: computeBaseline(findings, byId, { includePolyfilled }),
     findings,
     suppressions,
     skipped,
-    polyfills: [],
+    polyfills,
     unmapped,
     options: { includePolyfilled },
   };
+}
+
+/** Original location of a build-output position, or the position itself when it maps to no source. */
+function mapLocation(location: Location, map: LoadedMap): Location {
+  return mapPosition(map, location.line, location.column) ?? location;
 }
 
 /** Moves findings to their original locations and attributes them (FR-012, research R17, R18). */

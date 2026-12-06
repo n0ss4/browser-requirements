@@ -1,4 +1,4 @@
-import type { Confidence, Feature, Finding } from '../model/types.js';
+import type { Confidence, Feature, Finding, Location } from '../model/types.js';
 import type { AstNode } from './ast.js';
 
 export interface WalkContext {
@@ -14,6 +14,10 @@ export interface WalkContext {
   typeofDepth: number;
   functionDepth: number;
   findings: Finding[];
+  /** Records an install pattern for a feature (research R19). */
+  install(feature: Feature, at: AstNode): void;
+  /** Records an import/require specifier. */
+  specifier(value: string, at: AstNode): void;
   /** Records a finding; `guardKey` is the member or global name a guard must check. */
   report(feature: Feature, at: AstNode, confidence: Confidence, guardKey: string | null, name?: string): void;
 }

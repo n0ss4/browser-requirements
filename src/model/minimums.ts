@@ -3,10 +3,21 @@ import { compareSupport, maxSupport } from './version.js';
 
 const NEXT_LIMIT = 5;
 
-/** A finding counts toward minimums only if certain, unguarded and unsuppressed (data-model.md). */
-export const counts = (f: Finding) => f.confidence === 'certain' && !f.guarded && !f.suppressed;
+export interface CountOptions {
+  /** Count features covered by a recognized polyfill (FR-013). Default false. */
+  includePolyfilled?: boolean;
+}
 
-const contributesToCouldRise = (f: Finding) => f.confidence === 'probable' && !f.guarded && !f.suppressed;
+/** Not guarded, suppressed or (by default) polyfilled: the finding is a real requirement if confirmed. */
+const isRequirement = (f: Finding, options: CountOptions) => !f.guarded && !f.suppressed && (!f.polyfilled || options.includePolyfilled === true);
+
+/** A finding counts toward minimums only if certain and a requirement (data-model.md, M3 changes). */
+export const counts = (f: Finding, options: CountOptions = {}) => f.confidence === 'certain' && isRequirement(f, options);
+
+/** `counts` with the options a report was made with (reports from 1.0.0 have none). */
+export const countsIn = (report: { options?: CountOptions }) => (f: Finding) => counts(f, report.options ?? {});
+
+const contributesToCouldRise = (f: Finding, options: CountOptions) => f.confidence === 'probable' && isRequirement(f, options);
 
 const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -19,9 +30,10 @@ export function computeMinimums(
   findings: readonly Finding[],
   browsers: readonly BrowserId[],
   lookup: (id: FeatureId) => Feature | undefined,
+  options: CountOptions = {},
 ): BrowserMinimum[] {
-  const counting = [...new Set(findings.filter(counts).map((f) => f.feature))].sort(byId);
-  const probable = [...new Set(findings.filter(contributesToCouldRise).map((f) => f.feature))].sort(byId);
+  const counting = [...new Set(findings.filter((f) => counts(f, options)).map((f) => f.feature))].sort(byId);
+  const probable = [...new Set(findings.filter((f) => contributesToCouldRise(f, options)).map((f) => f.feature))].sort(byId);
 
   return browsers.map((browser) => {
     const values = counting.map((id) => ({ id, support: supportIn(lookup(id), browser) }));

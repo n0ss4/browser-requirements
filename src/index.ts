@@ -12,9 +12,12 @@ export type {
   Config,
   FeatureId,
   Finding,
+  Origin,
+  Polyfill,
   Report,
   Support,
   TargetCheck,
   TargetSet,
+  UnmappedFile,
   Version,
 } from './model/types.js';
