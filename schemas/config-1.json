@@ -9,6 +9,7 @@
     "browsers": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
     "targets": { "type": "string", "description": "Browserslist query used by `check`" },
     "ignore": { "type": "array", "items": { "type": "string" } },
+    "includePolyfilled": { "type": "boolean", "default": false, "description": "Count features covered by a recognized polyfill toward the minimums (1.1.0)" },
     "suppressions": {
       "type": "array",
       "items": {

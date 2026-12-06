@@ -43,7 +43,27 @@ export interface Feature {
 
 export type Confidence = 'certain' | 'probable';
 
-export type Origin = { type: 'project' } | { type: 'dependency'; package: string };
+/** Where a finding's code comes from (FR-012). `unknown`: unmapped build output, never guessed. */
+export type Origin = { type: 'project' } | { type: 'dependency'; package: string; version?: string } | { type: 'unknown' };
+
+export type PolyfillVia = 'package' | 'pattern';
+
+/** A polyfill covering a feature for the whole analysis (FR-013, Clarification Q5 of 2026-12-06). */
+export interface Polyfill {
+  feature: FeatureId;
+  via: PolyfillVia;
+  package?: string;
+  location: Location;
+}
+
+export type UnmappedReason = 'no-source-map' | 'source-map-not-found' | 'invalid-source-map';
+
+/** A build file analysed without a usable source map (FR-012). */
+export interface UnmappedFile {
+  file: string;
+  reason: UnmappedReason;
+  detail?: string;
+}
 
 export interface Suppressed {
   reason: string;
@@ -55,11 +75,15 @@ export interface Finding {
   /** Display name, e.g. "Array.prototype.toSorted". */
   name: string;
   location: Location;
+  /** Build-output position, present only when `location` was mapped through a source map. */
+  generated?: Location;
   confidence: Confidence;
   origin: Origin;
   /** Inside a feature-detection check; never counts toward minimums (Clarification Q2). */
   guarded: boolean;
   suppressed?: Suppressed;
+  /** Covered by a polyfill found anywhere in the analysis. */
+  polyfilled?: Omit<Polyfill, 'feature'>;
   /** The source line, trimmed, max 120 characters. */
   snippet: string;
 }
@@ -105,6 +129,16 @@ export interface Report {
   findings: Finding[];
   suppressions: SuppressionSummary[];
   skipped: { file: string; reason: string }[];
+  /** Sorted by feature id. */
+  polyfills: Polyfill[];
+  /** Sorted by file; always empty in source mode. */
+  unmapped: UnmappedFile[];
+  /** Choices that change the minimums. */
+  options: ReportOptions;
+}
+
+export interface ReportOptions {
+  includePolyfilled: boolean;
 }
 
 export type Direction = 'raised' | 'lowered' | 'unchanged';
@@ -121,6 +155,8 @@ export interface Comparison {
   }[];
   datasets: { base: Datasets; head: Datasets };
   errors: string[];
+  /** Non-fatal differences between the reports, e.g. different options. */
+  warnings?: string[];
 }
 
 export interface TargetSet {
@@ -152,7 +188,8 @@ export interface Config {
   browsers?: BrowserId[];
   targets?: string;
   ignore?: string[];
+  includePolyfilled?: boolean;
   suppressions?: ConfigSuppression[];
 }
 
-export const REPORT_SCHEMA_VERSION = '1.0.0';
+export const REPORT_SCHEMA_VERSION = '1.1.0';

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, it, expect } from 'vitest';
+import { ConfigError, validateConfig } from '../../src/config/load.js';
 import { FIXTURES } from '../helpers.js';
 
 const SCHEMAS = path.join(import.meta.dirname, '..', '..', 'schemas');
@@ -15,5 +16,12 @@ describe('config contract', () => {
 
   it('the bad-config fixture does not validate', () => {
     expect(validate(read('bad-config'))).toBe(false);
+  });
+
+  it('includePolyfilled is a boolean in both the schema and the loader (1.1.0)', () => {
+    expect(validate({ includePolyfilled: true })).toBe(true);
+    expect(validate({ includePolyfilled: 'yes' })).toBe(false);
+    expect(validateConfig({ includePolyfilled: true })).toEqual({ includePolyfilled: true });
+    expect(() => validateConfig({ includePolyfilled: 'yes' })).toThrow(ConfigError);
   });
 });

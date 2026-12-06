@@ -9,7 +9,7 @@ function finding(feature: string, line: number, extra: Partial<Finding> = {}): F
 
 function report(rows: [string, Support | null, string[]][], findings: Finding[], bcd = '8.1.12'): Report {
   return {
-    schemaVersion: '1.0.0',
+    schemaVersion: '1.1.0',
     tool: { name: 'browser-requirements', version: '1.0.0' },
     analyzed: { kind: 'source', root: '.', files: 1 },
     datasets: { 'browser-compat-data': bcd, 'web-features': '3.49.0' },
@@ -18,6 +18,9 @@ function report(rows: [string, Support | null, string[]][], findings: Finding[],
     findings,
     suppressions: [],
     skipped: [],
+    polyfills: [],
+    unmapped: [],
+    options: { includePolyfilled: false },
   };
 }
 
