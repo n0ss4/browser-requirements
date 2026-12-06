@@ -1,7 +1,7 @@
 import Table from 'cli-table3';
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
-import type { BrowserMinimum, Finding, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
+import type { BrowserMinimum, Finding, Location, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
 import { counts } from '../model/minimums.js';
 import { compareSupport } from '../model/version.js';
 import { styler } from './style.js';
@@ -21,7 +21,10 @@ const PLAIN_TABLE = {
 
 const browserName = (id: string) => BROWSER_NAMES[id] ?? id;
 const formatSupport = (s: Support | null) => (s === null ? 'any' : s === 'not-supported' ? 'not supported' : s);
-const where = (f: Finding) => `${f.location.file}:${f.location.line}:${f.location.column}`;
+const position = (l: Location) => `${l.file}:${l.line}:${l.column}`;
+/** Dependency findings name their package (FR-012): `node_modules/x/i.js:1:2 (x 1.0.0)`. */
+const originNote = (f: Finding) => (f.origin.type === 'dependency' ? ` (${f.origin.package}${f.origin.version ? ` ${f.origin.version}` : ''})` : '');
+const where = (f: Finding) => position(f.location) + originNote(f);
 const featureName = (id: string, findings: readonly Finding[]) => findings.find((f) => f.feature === id)?.name ?? byId(id)?.name ?? id;
 
 function limitingFindings(row: BrowserMinimum, findings: readonly Finding[]): Finding[] {
@@ -55,6 +58,14 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
     ]);
   }
   lines.push(table.toString(), '');
+
+  if (report.unmapped.length > 0) {
+    const n = report.unmapped.length;
+    lines.push(s('yellow', `Unmapped: ${n} file${n === 1 ? '' : 's'} analysed without a source map (findings shown at build locations, origin unknown)`));
+    const width = Math.max(...report.unmapped.map((u) => u.file.length));
+    for (const u of report.unmapped) lines.push(`  ${u.file.padEnd(width)}  ${u.reason}${u.detail ? ` (${u.detail})` : ''}`);
+    lines.push('');
+  }
 
   const { status, year } = report.baseline;
   lines.push(status === false ? 'Not Baseline' : `Baseline${year ? ` ${year}` : ''} (${status === 'high' ? 'widely available' : 'newly available'})`);
@@ -90,7 +101,11 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
   if (report.findings.length > 0) {
     const table = new Table({ ...PLAIN_TABLE, head: ['Where', 'Feature', 'Confidence', 'Notes'].map((h) => s('bold', h)) });
     for (const f of report.findings) {
-      const notes = [f.guarded ? 'guarded' : '', f.suppressed ? `suppressed: ${f.suppressed.reason}` : ''].filter(Boolean).join(', ');
+      const notes = [
+        f.guarded ? 'guarded' : '',
+        f.suppressed ? `suppressed: ${f.suppressed.reason}` : '',
+        f.generated ? `built at ${position(f.generated)}` : '',
+      ].filter(Boolean).join(', ');
       table.push([where(f), f.name, f.confidence, notes]);
     }
     out.push('', s('bold', 'Findings'), table.toString());

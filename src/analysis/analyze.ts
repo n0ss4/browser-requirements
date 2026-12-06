@@ -6,10 +6,13 @@ import { computeBaseline } from '../model/baseline.js';
 import { computeMinimums } from '../model/minimums.js';
 import { findConfig, loadConfig, validateConfig } from '../config/load.js';
 import { applyConfigSuppressions, applyInlineSuppressions, parseInlineSuppressions } from '../config/suppressions.js';
-import { REPORT_SCHEMA_VERSION, type BrowserId, type Config, type Finding, type Report } from '../model/types.js';
+import { REPORT_SCHEMA_VERSION, type BrowserId, type Config, type Finding, type Report, type UnmappedFile } from '../model/types.js';
 import { TOOL_VERSION } from '../version.js';
 import { discoverFiles } from './files.js';
-import { analyzeSource } from './walk.js';
+import { originOf, type VersionCache } from './origin.js';
+import { parseFile } from './parse.js';
+import { loadSourceMap, mapPosition, sourceLine, sourceText, type LoadedMap } from './sourcemaps.js';
+import { SNIPPET_MAX, analyzeSource } from './walk.js';
 
 export interface AnalyzeOptions {
   /** Files or directories, relative to `root` or absolute. */
@@ -43,6 +46,8 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
 
   const findings: Finding[] = [];
   const skipped: Report['skipped'] = [];
+  const unmapped: UnmappedFile[] = [];
+  const versions: VersionCache = new Map();
   for (const file of files) {
     let code: string;
     try {
@@ -52,7 +57,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
       continue;
     }
     // Each file's AST is dropped after this call (research R10).
-    const result = analyzeSource(file, code);
+    const result = analyzeSource(file, code, { kind });
     const firstError = result.errors[0];
     if (firstError) {
       skipped.push({ file, reason: `Syntax error at ${firstError.line}:${firstError.column}: ${firstError.message}` });
@@ -60,6 +65,15 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
     }
     // Throws ConfigError for malformed inline suppressions.
     applyInlineSuppressions(result.findings, parseInlineSuppressions(file, result.parsed));
+    if (kind === 'output') {
+      // The map is dropped with the AST after each file (research R21).
+      const loaded = loadSourceMap(file, code, root);
+      if ('map' in loaded) mapFindings(result.findings, loaded.map, root, versions);
+      else {
+        unmapped.push(loaded.unmapped);
+        for (const f of result.findings) f.origin = { type: 'unknown' };
+      }
+    }
     findings.push(...result.findings);
   }
   findings.sort(compareFindings);
@@ -76,9 +90,45 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
     suppressions,
     skipped,
     polyfills: [],
-    unmapped: [],
+    unmapped,
     options: { includePolyfilled },
   };
+}
+
+/** Moves findings to their original locations and attributes them (FR-012, research R17, R18). */
+function mapFindings(findings: Finding[], map: LoadedMap, root: string, versions: VersionCache): void {
+  for (const finding of findings) {
+    const original = mapPosition(map, finding.location.line, finding.location.column);
+    if (!original) {
+      // Bundler runtime code: kept at its build location, origin never guessed (Clarification Q3).
+      finding.origin = { type: 'unknown' };
+      continue;
+    }
+    finding.generated = finding.location;
+    finding.location = original;
+    const line = sourceLine(map, original.file, original.line);
+    if (line !== undefined) finding.snippet = line.trim().slice(0, SNIPPET_MAX);
+    finding.origin = originOf(original.file, root, versions);
+  }
+  applyOriginalInlineSuppressions(findings, map);
+}
+
+/**
+ * Bundles usually strip comments, so inline suppressions are read from the original project sources
+ * embedded in the map (research R17). Dependency sources are not read: their comments are not ours.
+ */
+function applyOriginalInlineSuppressions(findings: Finding[], map: LoadedMap): void {
+  const bySource = new Map<string, Finding[]>();
+  for (const f of findings) {
+    if (!f.generated || f.origin.type !== 'project') continue;
+    bySource.set(f.location.file, [...(bySource.get(f.location.file) ?? []), f]);
+  }
+  for (const [file, sourceFindings] of bySource) {
+    const text = sourceText(map, file);
+    if (text === undefined || !text.includes('browser-requirements-ignore')) continue;
+    const parsed = parseFile(file, text);
+    if (parsed.errors.length === 0) applyInlineSuppressions(sourceFindings, parseInlineSuppressions(file, parsed));
+  }
 }
 
 function resolveConfig(option: AnalyzeOptions['config'], root: string, paths: readonly string[]): { config: Config; configDir: string } {

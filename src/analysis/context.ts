@@ -3,6 +3,7 @@ import type { AstNode } from './ast.js';
 
 export interface WalkContext {
   file: string;
+  kind: 'source' | 'output';
   globals: Map<number, string>;
   declarationCounts: Map<string, number>;
   /** const bindings initialised with a value of a known built-in type: name → owner (null = ambiguous). */
