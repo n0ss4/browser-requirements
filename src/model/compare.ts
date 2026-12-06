@@ -1,4 +1,4 @@
-import { counts } from './minimums.js';
+import { countsIn } from './minimums.js';
 import { REPORT_SCHEMA_VERSION, type Comparison, type Datasets, type Finding, type Report, type Support } from './types.js';
 import { compareSupport } from './version.js';
 
@@ -24,9 +24,20 @@ export function reportErrors(value: unknown, label: string): string[] {
 
 const EMPTY_DATASETS: Datasets = { 'browser-compat-data': 'unknown', 'web-features': 'unknown' };
 
-function causes(features: readonly string[], findings: readonly Finding[]): Row['cause'] {
-  return features.map((feature) => ({ feature, findings: findings.filter((f) => f.feature === feature && counts(f)) }));
+function causes(features: readonly string[], report: Report): Row['cause'] {
+  const counting = countsIn(report);
+  return features.map((feature) => ({ feature, findings: report.findings.filter((f) => f.feature === feature && counting(f)) }));
 }
+
+/** Features no longer limiting: when head polyfills them, the head findings name the polyfill (FR-013). */
+function loweredCauses(features: readonly string[], base: Report, head: Report): Row['cause'] {
+  return features.map((feature) => {
+    const polyfilled = head.findings.filter((f) => f.feature === feature && f.polyfilled);
+    return polyfilled.length > 0 ? { feature, findings: polyfilled } : causes([feature], base)[0]!;
+  });
+}
+
+const includesPolyfilled = (r: Report) => r.options?.includePolyfilled ?? false;
 
 /** Compares two reports (US2): per-browser direction and the features that caused it. Pure. */
 export function compare(base: Report, head: Report): Comparison {
@@ -37,8 +48,8 @@ export function compare(base: Report, head: Report): Comparison {
   const baseRows = new Map(base.browsers.map((b) => [b.browser, b]));
   const headRows = new Map(head.browsers.map((b) => [b.browser, b]));
   const ids = [...head.browsers.map((b) => b.browser), ...base.browsers.map((b) => b.browser).filter((id) => !headRows.has(id))];
-  const baseCounting = new Set(base.findings.filter(counts).map((f) => f.feature));
-  const headCounting = new Set(head.findings.filter(counts).map((f) => f.feature));
+  const baseCounting = new Set(base.findings.filter(countsIn(base)).map((f) => f.feature));
+  const headCounting = new Set(head.findings.filter(countsIn(head)).map((f) => f.feature));
 
   const browsers = ids.map((browser): Row => {
     const b = baseRows.get(browser);
@@ -49,15 +60,20 @@ export function compare(base: Report, head: Report): Comparison {
     if (diff < 0) {
       const limiting = h?.limitedBy ?? [];
       const fresh = limiting.filter((id) => !baseCounting.has(id));
-      return { browser, base: from, head: to, direction: 'raised', cause: causes(fresh.length > 0 ? fresh : limiting, head.findings) };
+      return { browser, base: from, head: to, direction: 'raised', cause: causes(fresh.length > 0 ? fresh : limiting, head) };
     }
     if (diff > 0) {
       const limiting = b?.limitedBy ?? [];
       const gone = limiting.filter((id) => !headCounting.has(id));
-      return { browser, base: from, head: to, direction: 'lowered', cause: causes(gone.length > 0 ? gone : limiting, base.findings) };
+      return { browser, base: from, head: to, direction: 'lowered', cause: loweredCauses(gone.length > 0 ? gone : limiting, base, head) };
     }
     return { browser, base: from, head: to, direction: 'unchanged', cause: [] };
   });
 
-  return { schemaVersion: REPORT_SCHEMA_VERSION, changed: browsers.some((b) => b.direction !== 'unchanged'), browsers, datasets, errors: [] };
+  const warnings: string[] = [];
+  if (includesPolyfilled(base) !== includesPolyfilled(head)) {
+    warnings.push(`the reports were made with different includePolyfilled options (base ${includesPolyfilled(base)}, head ${includesPolyfilled(head)})`);
+  }
+  const changed = browsers.some((b) => b.direction !== 'unchanged');
+  return { schemaVersion: REPORT_SCHEMA_VERSION, changed, browsers, datasets, errors: [], ...(warnings.length > 0 ? { warnings } : {}) };
 }

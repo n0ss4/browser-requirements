@@ -1,7 +1,7 @@
 import browserslist from 'browserslist';
 import { DATA_BROWSERS, fromBrowserslistName } from '../data/browsers.js';
 import { byId } from '../data/features.js';
-import { counts } from './minimums.js';
+import { countsIn } from './minimums.js';
 import type { Report, TargetCheck, TargetSet } from './types.js';
 import { compareSupport, compareVersions, parseVersion } from './version.js';
 
@@ -63,7 +63,7 @@ export function targetBrowsers(targets: TargetSet): string[] {
 export function checkTargets(report: Report, targets: string | TargetSet): TargetCheck {
   const set = typeof targets === 'string' ? { query: targets, source: 'argument' as const, browsers: targetSetFromEntries(browserslist(targets)) } : targets;
   const rows = new Map(report.browsers.map((b) => [b.browser, b]));
-  const counting = report.findings.filter(counts);
+  const counting = report.findings.filter(countsIn(report));
   const features = [...new Set(counting.map((f) => f.feature))].sort();
   const violations: TargetCheck['violations'] = [];
   const unknown: string[] = [];

@@ -1,6 +1,6 @@
 /**
  * Generates src/data/generated/features.json from MDN browser-compat-data and web-features
- * (research R9). Run with `pnpm generate:data`; the output is committed.
+ * (research R9), plus the polyfill table from core-js-compat (research R19). Run with `pnpm generate:data`; the output is committed.
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -8,6 +8,7 @@ import path from 'node:path';
 import bcd from '@mdn/browser-compat-data' with { type: 'json' };
 import webFeatures from 'web-features/data.json' with { type: 'json' };
 import { buildFeatures, type BcdData, type WebFeaturesData } from './lib/build-features.js';
+import { buildPolyfills } from './lib/build-polyfills.js';
 import { GLOBAL_SINGLETONS } from '../src/data/globals.js';
 
 const require = createRequire(import.meta.url);
@@ -37,13 +38,22 @@ if (warnings.length > 0) {
   process.exit(1);
 }
 
+const coreJsModules = require('core-js-compat/modules') as string[];
+const polyfills = buildPolyfills({ coreJsModules, features });
+
 const output = {
-  datasets: { 'browser-compat-data': (bcd as unknown as BcdData).__meta.version, 'web-features': webFeaturesVersion },
+  datasets: {
+    'browser-compat-data': (bcd as unknown as BcdData).__meta.version,
+    'web-features': webFeaturesVersion,
+    'core-js-compat': packageVersion('core-js-compat'),
+  },
   features,
+  polyfills,
 };
 
 const target = path.join(import.meta.dirname, '..', 'src', 'data', 'generated', 'features.json');
 fs.mkdirSync(path.dirname(target), { recursive: true });
 fs.writeFileSync(target, `${JSON.stringify(output)}\n`);
 const counts = features.reduce<Record<string, number>>((acc, f) => ((acc[f.kind] = (acc[f.kind] ?? 0) + 1), acc), {});
+console.log(`Polyfill table: ${Object.keys(polyfills.coreJs).length} core-js modules, ${Object.keys(polyfills.packages).length} packages`);
 console.log(`Wrote ${features.length} features to ${path.relative(process.cwd(), target)} (${(fs.statSync(target).size / 1e6).toFixed(2)} MB)`, counts);

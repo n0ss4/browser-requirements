@@ -21,6 +21,17 @@ describe('CLI analyze --kind output (contracts/cli.md "Build output")', () => {
     expect(stdout).toMatch(/node_modules\/late-dep\/index\.js:1:\d+ \(late-dep 1\.0\.0\)/);
   });
 
+  it('counts polyfills in the summary, lists them with --details, and counts them with --include-polyfilled', () => {
+    const plain = run(['analyze', 'dist', '--kind', 'output', '--browsers', 'safari', '--details'], SHIP).stdout;
+    expect(plain).toContain('Polyfilled: 2');
+    expect(plain).toMatch(/polyfilled Array\.prototype\.toSorted by core-js \(node_modules\/core-js\/modules\/es\.array\.to-sorted\.js:1:1\)/);
+    expect(plain).toMatch(/polyfilled Array\.prototype\.at by an install pattern at src\/polyfills\.ts:2:\d+/);
+    const included = run(['analyze', 'dist', '--kind', 'output', '--browsers', 'safari', '--include-polyfilled', '--format', 'json'], SHIP);
+    const report = JSON.parse(included.stdout);
+    expect(report.options.includePolyfilled).toBe(true);
+    expect(report.browsers[0].minimum).toBe('16');
+  });
+
   it('prints no Unmapped section when every file is mapped', () => {
     const { stdout } = run(['analyze', 'dist', '--kind', 'output'], SHIP);
     expect(stdout).not.toContain('Unmapped');

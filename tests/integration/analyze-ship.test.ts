@@ -40,6 +40,34 @@ describe('analysing what ships (US3, quickstart Scenarios 8, 9, 11)', () => {
     });
   });
 
+  it('lists polyfills from packages and install patterns (scenario 10, FR-013)', async () => {
+    const report = await output('dist');
+    expect(report.polyfills).toEqual([
+      { feature: 'javascript.builtins.Array.at', via: 'pattern', location: expect.objectContaining({ file: 'src/polyfills.ts', line: 2 }) },
+      { feature: 'javascript.builtins.Array.toSorted', via: 'package', package: 'core-js', location: expect.objectContaining({ file: 'node_modules/core-js/modules/es.array.to-sorted.js' }) },
+    ]);
+    const toSorted = report.findings.find((f) => f.feature === 'javascript.builtins.Array.toSorted' && f.location.file === 'src/list.ts');
+    expect(toSorted?.polyfilled).toMatchObject({ via: 'package', package: 'core-js' });
+    const safari = report.browsers.find((b) => b.browser === 'safari')!;
+    expect(safari.limitedBy).not.toContain('javascript.builtins.Array.toSorted');
+    expect(report.options.includePolyfilled).toBe(false);
+  });
+
+  it('counts polyfilled features with includePolyfilled (FR-013 "by default")', async () => {
+    const report = await output('dist', { includePolyfilled: true });
+    expect(report.options.includePolyfilled).toBe(true);
+    expect(report.browsers.find((b) => b.browser === 'safari')?.minimum).toBe('16');
+  });
+
+  it('recognizes the core-js import and the install pattern in source mode too', async () => {
+    const report = await analyze({ paths: ['src'], root: SHIP });
+    expect(report.polyfills.map((p) => [p.feature, p.via])).toEqual([
+      ['javascript.builtins.Array.at', 'pattern'],
+      ['javascript.builtins.Array.toSorted', 'package'],
+    ]);
+    expect(report.polyfills[1]?.location).toEqual({ file: 'src/main.ts', line: 1, column: 1 });
+  });
+
   it('dependency findings move the minimums', async () => {
     const report = await output('dist', { browsers: ['firefox'] });
     // findLast (Firefox 104) from late-dep, toSorted (Firefox 115) from project code; at is probable.

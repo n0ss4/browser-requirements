@@ -52,6 +52,17 @@ describe('computeMinimums', () => {
     expect(m.limitedBy).toEqual(['f15']);
   });
 
+  it('ignores polyfilled findings unless includePolyfilled (FR-013)', () => {
+    const polyfilled = { via: 'package' as const, package: 'core-js', location: { file: 'node_modules/core-js/x.js', line: 1, column: 1 } };
+    const findings = [finding('f15'), finding('f16', { polyfilled }), finding('f17', { confidence: 'probable', polyfilled })];
+    const excluded = safari(findings);
+    expect(excluded.minimum).toBe('15.4');
+    expect(excluded.couldRiseTo).toBeUndefined();
+    const included = computeMinimums(findings, ['safari'], lookup, { includePolyfilled: true })[0]!;
+    expect(included.minimum).toBe('16');
+    expect(included.couldRiseTo).toEqual({ version: '17.4', feature: 'f17' });
+  });
+
   it('lets not-supported win over any version and unknown win over versions', () => {
     expect(safari([finding('f16'), finding('unk')]).minimum).toBe('unknown');
     expect(safari([finding('unk'), finding('no'), finding('f16')]).minimum).toBe('not-supported');
