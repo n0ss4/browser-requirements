@@ -6,9 +6,12 @@ import { globToRegExp } from '../analysis/files.js';
 import type { OutputUnit } from '../analysis/units.js';
 import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
 import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
-import type { BuildInfo, BuildTool, Config, ExcludedOutput, Report } from '../model/types.js';
+import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
+import type { BuildInfo, BuildTool, Config, ExcludedOutput, Report, TargetSet } from '../model/types.js';
 import { formatReport } from '../output/index.js';
 import { reportToMarkdown } from '../output/markdown.js';
+import { targetWarnings } from '../output/summary.js';
+import { targetCheckToText } from '../output/text.js';
 import { writeManifest } from '../output/package-json.js';
 
 /** Files to write after a build, relative to the project root (FR-007). */
@@ -179,7 +182,7 @@ const PREFIX = 'browser requirements';
 const trimEnd = (text: string) => text.replace(/\s+$/, '');
 
 /** The analysis options of a run: its units, the merged configuration and `analyzed.build`. */
-const analysisOptions = (run: BuildRun, extra: { inherit?: boolean } = {}) => ({
+const analysisOptions = (run: BuildRun, extra: { inherit?: boolean; browsers?: string[] } = {}) => ({
   root: run.root,
   units: run.units,
   config: run.options.config,
@@ -195,26 +198,60 @@ const analysisOptions = (run: BuildRun, extra: { inherit?: boolean } = {}) => ({
  */
 export async function finishRun(run: BuildRun, log: Log = consoleLog): Promise<RunOutcome> {
   const { options } = run;
-  const warnings: string[] = [];
   try {
-    const report = await analyzeOutput(analysisOptions(run));
-    printSummary(report, options, log, warnings);
+    const targets = resolveRunTargets(options, run.root);
+    // Like `check`: without explicit browsers, the report shows the browsers the targets mention.
+    const browsers = !options.config.browsers && targets ? targetBrowsers(targets) : undefined;
+    const report = await analyzeOutput(analysisOptions(run, browsers ? { browsers } : {}));
+    const gate = applyGate(report, targets, options.check);
+    printSummary(report, options, log, gate.warnings, targets);
     writeReportFiles(report, run);
-    const error = await handleManifest(run, log);
-    return { report, warnings, ...(error ? { error } : {}) };
+    const error = gate.message ?? (await handleManifest(run, log));
+    return { report, warnings: gate.warnings, ...(error ? { error } : {}) };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    if (options.check !== false) return { error: `${PREFIX} could not be checked: ${message}`, warnings };
+    if (options.check !== false) return { error: `${PREFIX} could not be checked: ${message}`, warnings: [] };
     const warning = `${PREFIX}: analysis failed: ${message}`;
     log.warn(warning);
-    return { warnings: [...warnings, warning] };
+    return { warnings: [warning] };
   }
 }
 
-function printSummary(report: Report, options: ResolvedOptions, log: Log, warnings: readonly string[]): void {
+/**
+ * Targets of a run (FR-012), resolved like `check`: the `check` query, config `targets`, the project's
+ * browserslist config, then `defaults`. With the gate off only declared targets count, so the defaults
+ * query never produces warnings nobody asked for.
+ */
+export function resolveRunTargets(options: ResolvedOptions, root: string): TargetSet | undefined {
+  const targets = resolveTargets(typeof options.check === 'string' ? options.check : undefined, root, options.config.targets);
+  return options.check === false && targets.source === 'default' ? undefined : targets;
+}
+
+export interface GateResult {
+  failed: boolean;
+  /** The `check` explanation, set when the gate is on and a target is not met. */
+  message?: string;
+  /** One line per target not met, shown in the summary. */
+  warnings: string[];
+}
+
+/** The target gate (FR-011): fails with `check`'s explanation when on, warns when off. Pure. */
+export function applyGate(report: Report, targets: TargetSet | undefined, check: boolean | string): GateResult {
+  if (!targets) return { failed: false, warnings: [] };
+  const result = checkTargets(report, targets);
+  const warnings = targetWarnings(result);
+  if (result.met || check === false) return { failed: false, warnings };
+  return { failed: true, message: trimEnd(targetCheckToText(targets, result)), warnings };
+}
+
+function printSummary(report: Report, options: ResolvedOptions, log: Log, warnings: readonly string[], targets: TargetSet | undefined): void {
   if (options.summary === false) return;
-  const text = options.summary === 'line' ? formatReport(report, 'summary', { warnings }) : formatReport(report, 'text');
-  log.info(trimEnd(text));
+  if (options.summary === 'line') {
+    log.info(trimEnd(formatReport(report, 'summary', { warnings })));
+    return;
+  }
+  const check = targets ? `\n\n${targetCheckToText(targets, checkTargets(report, targets))}` : '';
+  log.info(trimEnd(formatReport(report, 'text') + check));
 }
 
 function writeReportFiles(report: Report, run: BuildRun): void {
