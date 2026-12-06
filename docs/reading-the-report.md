@@ -1,0 +1,204 @@
+# Reading the report
+
+This page explains every part of the text report, the vocabulary it uses, and the JSON format for
+scripts.
+
+## The text report, line by line
+
+```text
+Minimum browser requirements (source, 3 files, BCD 8.1.12)          ← 1
+
+Browser              Minimum  Limited by                Where       ← 2
+Chrome               110      Array.prototype.toSorted  src/cart/sort.ts:5:10
+Safari               16       Array.prototype.toSorted  src/cart/sort.ts:5:10
+...
+
+Baseline 2023 (widely available)                                     ← 3
+Could rise to Safari 17.4 if 1 probable finding is confirmed (see --details)   ← 4
+Guarded: 2 · Suppressed: 1 · Polyfilled: 2 · Skipped files: 0        ← 5
+  suppressed Array.prototype.toSorted at src/cart/sort.ts:5:10 (config): polyfilled with core-js   ← 6
+```
+
+1. **Header**: what was analysed (`source` or `output`), how many files, and the version of
+   [MDN browser-compat-data](https://github.com/mdn/browser-compat-data) (BCD) the versions come from.
+2. **The table**, one row per browser:
+   - **Minimum**: the oldest version that fully supports everything your code uses. `any` means nothing
+     in your code limits that browser. `not supported` means some feature has never shipped there.
+     `unknown` means the data has no entry for that browser, which is never treated as supported.
+     A note like `16 (partial 15.4)` means partial support exists from 15.4, but only full support counts.
+   - **Limited by**: the feature (or features, when tied) that sets the minimum.
+   - **Where**: the first place it is used, as `file:line:column`. `(+3 more)` means there are more places.
+     For code from a dependency, the package is shown: `node_modules/late-dep/index.js:1:32 (late-dep 1.0.0)`.
+3. **Baseline**: the [Baseline](https://web.dev/baseline) status of your code as a whole. "Widely
+   available" means every feature you use has worked across major browsers for 30 months, "newly
+   available" means at least one became available recently, and "Not Baseline" means at least one feature
+   isn't in all major browsers yet.
+4. **Could rise to…** appears only when *probable* findings would raise a minimum if they turned out to be
+   real (see below).
+5. **Counters** for findings that don't count toward the minimums, so you can review them. `Polyfilled`
+   only appears when polyfills were found.
+6. **Suppressions** are always listed with their reason, so nothing is hidden.
+
+When analysing build output, an `Unmapped:` section can appear after the table. See
+[Analysing your build](build-output.md#files-without-a-source-map).
+
+### `--details`
+
+Adds, per browser, the next features in line (what the minimum would become without the top one), the
+probable finding that could raise it, every polyfill found, and a table with every finding:
+
+```text
+Safari:
+  next: structuredClone 15.4
+  next: Navigator.clipboard 13.1
+polyfilled Array.prototype.at by an install pattern at src/polyfills.ts:2:6
+polyfilled Array.prototype.toSorted by core-js (node_modules/core-js/modules/es.array.to-sorted.js:1:1)
+
+Findings
+Where                  Feature                   Confidence  Notes
+src/cart/sort.ts:5:10  Array.prototype.toSorted  certain     polyfilled (core-js)
+src/cart/sort.ts:8:44  Array.prototype.at        probable
+src/ui/share.ts:2:7    Navigator.share           certain     guarded
+```
+
+In build output, the **Notes** column also shows where each finding sits in the built file
+(`built at dist/main.js:1:453`).
+
+## Vocabulary
+
+### Certain and probable
+
+JavaScript has no types at runtime, so the tool can't always know what a value is.
+
+- **certain**: the tool knows which feature this is. `Object.groupBy(...)`, `structuredClone(...)`,
+  `[3, 1].toSorted()` and `"text".replaceAll(...)` are certain, and so is `copy.toSorted()` when `copy` is a
+  `const` holding an array literal.
+- **probable**: it looks like a built-in method but the value could be anything. In
+  `function cheapest(list) { return list.at(0); }`, `list` might be an array, a string, or your own class
+  with an `at()` method.
+
+**Only certain findings set the minimums.** Probable ones are never hidden: they appear in `--details`,
+and when they would raise a minimum the report says so in the "Could rise to" line.
+
+In minified build output, where almost nothing has a known type, a call also counts as certain when the
+method name is distinctive and belongs to one built-in, such as `x.toSorted()` or `x.padStart()`. See
+[How it works](how-it-works.md#confidence).
+
+### Guarded
+
+A use inside a feature check. Your code already handles browsers without the feature, so it never raises
+a minimum:
+
+```js
+if (navigator.share) navigator.share({ url });          // guarded
+if ('groupBy' in Object) Object.groupBy(items, byType); // guarded
+navigator.share?.({ url });                             // guarded
+typeof structuredClone !== 'undefined' && structuredClone(state); // guarded
+```
+
+### Suppressed
+
+A finding you told the tool to ignore, with a reason. It stays in the report but never counts. See
+[Configuration](configuration.md#ignoring-findings).
+
+### Polyfilled
+
+A polyfill for this feature is in your code or bundle (core-js, an es-shims package, or code like
+`if (!Array.prototype.at) Array.prototype.at = …`), so it doesn't raise the minimum. One polyfill covers
+the feature everywhere in the analysis. `--include-polyfilled` counts them anyway. See
+[Analysing your build](build-output.md#polyfills).
+
+### Origin
+
+Where a finding's code comes from:
+
+| Origin | Meaning |
+| --- | --- |
+| `project` | Your code. Always the case when analysing source. |
+| `dependency` | Code from a package in `node_modules`, with its version when it is installed. |
+| `unknown` | Build output without a usable source map. The tool never guesses. |
+
+### Skipped files
+
+Files that couldn't be parsed (a syntax error, for example). They are listed with the reason and never
+dropped silently, and they never make the command fail.
+
+## The JSON report
+
+`--format json` produces a stable, versioned document that follows
+[`schemas/report-1.json`](../schemas/report-1.json). The same input always produces the same bytes: no
+timestamps, no absolute paths, sorted arrays.
+
+```bash
+npx browser-requirements analyze src --format json --output report.json
+```
+
+Abridged example:
+
+```json
+{
+  "schemaVersion": "1.1.0",
+  "tool": { "name": "browser-requirements", "version": "0.2.0" },
+  "analyzed": { "kind": "source", "root": ".", "files": 3 },
+  "datasets": { "browser-compat-data": "8.1.12", "web-features": "3.49.0", "core-js-compat": "3.51.0" },
+  "browsers": [
+    {
+      "browser": "safari",
+      "minimum": "16",
+      "limitedBy": ["javascript.builtins.Array.toSorted"],
+      "next": [
+        { "feature": "api.structuredClone", "version": "15.4" },
+        { "feature": "api.Navigator.clipboard", "version": "13.1" }
+      ]
+    }
+  ],
+  "baseline": { "status": "high", "year": 2023 },
+  "findings": [
+    {
+      "feature": "javascript.builtins.Array.toSorted",
+      "name": "Array.prototype.toSorted",
+      "location": { "file": "src/cart/sort.ts", "line": 5, "column": 10 },
+      "confidence": "certain",
+      "origin": { "type": "project" },
+      "guarded": false,
+      "snippet": "return copy.toSorted((a, b) => a.price - b.price);"
+    }
+  ],
+  "suppressions": [],
+  "skipped": [],
+  "polyfills": [],
+  "unmapped": [],
+  "options": { "includePolyfilled": false }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `schemaVersion` | Version of the report format. Minor versions only add fields. |
+| `analyzed` | `kind` (`source` or `output`) and number of files. Paths in the report are relative to the directory you ran from. |
+| `datasets` | Versions of the data used, so a result can be reproduced and explained later. |
+| `browsers[]` | Per browser: `minimum` (a version, `"not-supported"`, `"unknown"`, or `null` for "any"), `limitedBy` (feature ids), `next` (up to 5 next features), and optionally `couldRiseTo` and `partialSince`. |
+| `baseline` | `status` is `"high"` (widely available), `"low"` (newly available) or `false`, with the `year`. |
+| `findings[]` | Every use found. `feature` is the BCD key. Optional fields: `generated` (position in the build file, when mapped), `suppressed` (`reason`, `source`), `polyfilled` (`via`, `package`, `location`). |
+| `suppressions[]` | Config suppressions and how many findings each one `matched`. |
+| `skipped[]` | Files that couldn't be parsed, with the reason. |
+| `polyfills[]` | One entry per polyfilled feature: `via` (`package` or `pattern`), `package`, and `location`. |
+| `unmapped[]` | Build files without a usable source map, with `reason` and `detail`. |
+| `options` | Choices that change the minimums (`includePolyfilled`). |
+
+**Feature ids** are MDN browser-compat-data keys: `javascript.builtins.Array.toSorted`,
+`api.structuredClone`, `javascript.operators.optional_chaining`. You use the same ids in
+[suppressions](configuration.md#ignoring-findings).
+
+### Reading it with `jq`
+
+```bash
+# Minimum Safari version
+jq -r '.browsers[] | select(.browser == "safari") | .minimum' report.json
+
+# Every certain, counting use of a feature, as file:line
+jq -r '.findings[] | select(.feature == "javascript.builtins.Array.toSorted") | "\(.location.file):\(.location.line)"' report.json
+
+# Which dependencies set requirements
+jq -r '[.findings[] | select(.origin.type == "dependency") | .origin.package] | unique[]' report.json
+```
