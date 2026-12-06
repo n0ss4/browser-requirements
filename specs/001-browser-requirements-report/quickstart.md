@@ -167,14 +167,16 @@ format in [contracts/manifest-spec.md](contracts/manifest-spec.md)):
 
 ```bash
 node dist/bin/cli.js manifest tests/fixtures/manifest/lib/dist --kind output
-node dist/bin/cli.js analyze tests/fixtures/manifest/lib/dist --kind output --format json --output /tmp/lib.json
+(cd tests/fixtures/manifest/lib && node ../../../../dist/bin/cli.js analyze dist --kind output --format json --output /tmp/lib.json)
 node dist/bin/cli.js manifest --report /tmp/lib.json
 ```
 
 Expected: both `manifest` commands print the same JSON; it validates against
 [manifest.schema.json](contracts/manifest.schema.json); `browsers.safari` is
 `{ "minimum": "16", "limitedBy": ["javascript.builtins.Array.toSorted"] }` and every browser's `minimum`
-equals the report's; `datasets` equals the report's; `where` points at `dist/index.js`.
+equals the report's; `datasets` equals the report's; `where` points at `dist/index.js`, relative to the
+package root even when `manifest` runs from the repository root (`--report` keeps the report's locations,
+so that report is made from the package folder).
 
 ## Scenario 14: write and check the manifest (FR-014, R24)
 

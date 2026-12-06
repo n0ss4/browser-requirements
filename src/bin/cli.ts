@@ -3,18 +3,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import { analyze } from '../analysis/analyze.js';
+import { findConsumerPackage } from '../analysis/dependencies.js';
 import { PathNotFoundError } from '../analysis/files.js';
 import { ConfigError, findConfig, loadConfig } from '../config/load.js';
 import { compare, reportErrors } from '../model/compare.js';
+import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
 import type { Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
 import { formatReport } from '../output/index.js';
+import { writeManifest } from '../output/package-json.js';
 import { shouldColor } from '../output/style.js';
 import { targetCheckToText } from '../output/text.js';
 import { TOOL_VERSION } from '../version.js';
 
-const EXIT = { ok: 0, targetsNotMet: 1, usage: 2, internal: 3 } as const;
+const EXIT = { ok: 0, targetsNotMet: 1, stale: 1, usage: 2, internal: 3 } as const;
 
 class UsageError extends Error {}
 
@@ -46,7 +49,11 @@ interface AnalyzeFlags {
   ignore?: string[];
   details?: boolean;
   includePolyfilled?: boolean;
+  inheritDevDependencies?: boolean;
 }
+
+/** `--no-inherit` gives false; absent gives undefined so the config applies. */
+const inheritFlag = (command: Command) => (command.getOptionValueSource('inherit') === 'cli' ? false : undefined);
 
 const program = new Command()
   .name('browser-requirements')
@@ -65,13 +72,24 @@ function analyzeOptions(command: Command, withFormat: string[]): Command {
     .option('--config <file>', 'configuration file (default: browser-requirements.config.json, if present)')
     .option('--ignore <glob>', 'extra ignore glob (repeatable)', collect)
     .option('--details', 'text format: show next limiting features and all findings')
-    .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums');
+    .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
+    .option('--no-inherit', "do not merge compatibility manifests published by dependencies")
+    .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests');
 }
 
 analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json']).action(
-  async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' }) => {
+  async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' }, command: Command) => {
     if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
-    const report = await analyze({ paths, browsers: opts.browsers, kind: opts.kind, ignore: opts.ignore, config: opts.config, includePolyfilled: opts.includePolyfilled });
+    const report = await analyze({
+      paths,
+      browsers: opts.browsers,
+      kind: opts.kind,
+      ignore: opts.ignore,
+      config: opts.config,
+      includePolyfilled: opts.includePolyfilled,
+      inherit: inheritFlag(command),
+      inheritDevDependencies: opts.inheritDevDependencies,
+    });
     const color = !opts.output && opts.format === 'text' && shouldColor();
     write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
   },
@@ -91,7 +109,7 @@ program
 
 analyzeOptions(program.command('check').description('Fail when the minimums exceed the browser targets'), ['text', 'json'])
   .option('--targets <query>', 'browserslist query (default: config targets, browserslist config, then "defaults")')
-  .action(async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json'; targets?: string }) => {
+  .action(async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json'; targets?: string }, command: Command) => {
     const root = process.cwd();
     const configFile = opts.config ? path.resolve(opts.config) : findConfig(root, paths);
     const config = configFile ? loadConfig(configFile) : {};
@@ -102,7 +120,17 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
       throw new UsageError(`invalid targets: ${(error as Error).message}`);
     }
     const browsers = opts.browsers ?? targetBrowsers(targets);
-    const report = await analyze({ paths, browsers, kind: opts.kind, ignore: opts.ignore, config: configFile ? config : undefined, root, includePolyfilled: opts.includePolyfilled });
+    const report = await analyze({
+      paths,
+      browsers,
+      kind: opts.kind,
+      ignore: opts.ignore,
+      config: configFile ? config : undefined,
+      root,
+      includePolyfilled: opts.includePolyfilled,
+      inherit: inheritFlag(command),
+      inheritDevDependencies: opts.inheritDevDependencies,
+    });
     const check = checkTargets(report, targets);
     if (opts.format === 'json') {
       write(opts.output, `${JSON.stringify({ report, targetCheck: check }, null, 2)}\n`);
@@ -111,6 +139,87 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
       write(opts.output, `${formatReport(report, 'text', { details: opts.details, color })}\n${targetCheckToText(targets, check, { color })}`);
     }
     process.exitCode = check.met ? EXIT.ok : EXIT.targetsNotMet;
+  });
+
+interface ManifestFlags {
+  output?: string;
+  browsers?: string[];
+  kind?: 'source' | 'output';
+  config?: string;
+  ignore?: string[];
+  includePolyfilled?: boolean;
+  write?: boolean;
+  check?: boolean;
+  report?: string;
+}
+
+program
+  .command('manifest')
+  .description("Compute the package's compatibility manifest (package.json browserRequirements)")
+  .argument('[paths...]', 'files or directories to analyse (default: .)')
+  .option('--write', 'set browserRequirements in the package.json of the analysed code')
+  .option('--check', 'exit 1 when browserRequirements in package.json is missing or out of date')
+  .option('--report <file>', 'build the manifest from a JSON report instead of analysing')
+  .option('--output <file>', 'write the manifest to a file instead of stdout')
+  .option('--browsers <ids>', 'comma-separated BCD browser ids', list)
+  .addOption(new Option('--kind <kind>', 'what is being analysed (default: source)').choices(['source', 'output']))
+  .option('--config <file>', 'configuration file (default: browser-requirements.config.json, if present)')
+  .option('--ignore <glob>', 'extra ignore glob (repeatable)', collect)
+  .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
+  .action(async (paths: string[], opts: ManifestFlags) => {
+    if (opts.write && opts.check) throw new UsageError('--write and --check cannot be used together');
+    if ((opts.write || opts.check) && opts.output) throw new UsageError('--output cannot be used with --write or --check');
+    const root = process.cwd();
+    let report: Report;
+    if (opts.report !== undefined) {
+      const analyseOptions = [opts.browsers, opts.kind, opts.config, opts.ignore, opts.includePolyfilled].some((v) => v !== undefined);
+      if (paths.length > 0 || analyseOptions) throw new UsageError('--report cannot be combined with paths or analyse options');
+      report = readReport(opts.report, 'input');
+    } else {
+      if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
+      // Locations in a manifest are relative to the package root (manifest-spec §4), wherever it runs from.
+      const packageFile = findConsumerPackage(root, paths);
+      const packageRoot = packageFile ? path.dirname(packageFile) : root;
+      report = await analyze({
+        paths: (paths.length > 0 ? paths : ['.']).map((p) => path.resolve(root, p)),
+        root: packageRoot,
+        browsers: opts.browsers,
+        kind: opts.kind ?? 'source',
+        ignore: opts.ignore,
+        config: opts.config,
+        includePolyfilled: opts.includePolyfilled,
+        // A manifest describes the package's own code: dependencies publish their own (research R24).
+        inherit: false,
+      });
+    }
+    const manifest = createManifest(report);
+    if (!opts.write && !opts.check) {
+      write(opts.output, `${JSON.stringify(manifest, null, 2)}\n`);
+      return;
+    }
+
+    const packageFile = findConsumerPackage(root, opts.report !== undefined ? ['.'] : paths);
+    if (!packageFile) throw new UsageError('no package.json found at or above the analysed paths');
+    const shown = path.relative(root, packageFile) || packageFile;
+    const text = fs.readFileSync(packageFile, 'utf8');
+    if (opts.write) {
+      fs.writeFileSync(packageFile, writeManifest(text, manifest));
+      process.stderr.write(`wrote browserRequirements to ${shown}\n`);
+      return;
+    }
+    let diff: string[];
+    try {
+      diff = manifestDiff(readManifest(JSON.parse(text)), manifest);
+    } catch (error) {
+      if (!(error instanceof ManifestError || error instanceof SyntaxError)) throw error;
+      diff = [`browserRequirements in ${shown} is invalid: ${error.message}`];
+    }
+    if (diff.length === 0) {
+      process.stderr.write(`browserRequirements in ${shown} is up to date\n`);
+      return;
+    }
+    process.stderr.write(`browserRequirements in ${shown} is out of date:\n${diff.map((line) => `  ${line}`).join('\n')}\n`);
+    process.exitCode = EXIT.stale;
   });
 
 try {

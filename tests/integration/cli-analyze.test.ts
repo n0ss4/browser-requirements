@@ -19,7 +19,7 @@ describe('CLI analyze (contracts/cli.md)', () => {
     const { code } = run(['analyze', 'incident', '--format', 'json', '--output', out]);
     expect(code).toBe(0);
     const report = JSON.parse(fs.readFileSync(out, 'utf8'));
-    expect(report.schemaVersion).toBe('1.1.0');
+    expect(report.schemaVersion).toBe('1.2.0');
     expect(report.browsers.find((b: { browser: string }) => b.browser === 'safari').minimum).toBe('16');
   });
 
@@ -48,5 +48,45 @@ describe('CLI analyze (contracts/cli.md)', () => {
   it('shows details with --details', () => {
     const { stdout } = run(['analyze', 'probable', '--details']);
     expect(stdout).toMatch(/could rise to/i);
+  });
+});
+
+describe('CLI analyze with inherited manifests (contracts/cli.md "Inherited manifests")', () => {
+  const APP = path.join(ROOT, 'tests', 'fixtures', 'manifest', 'app');
+
+  it('names the package in the Where column and summarises the inheritance', () => {
+    const { code, stdout } = run(['analyze', 'src'], APP);
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/Safari\s+16\s+Array\.prototype\.toSorted\s+list-utils 2\.0\.0 \(manifest, BCD 7\.2\.0\)/);
+    expect(stdout).toMatch(/Chrome\s+117\s+Object\.groupBy\s+deep-dep 1\.2\.0 \(manifest\) *\n/);
+    expect(stdout).toContain('Inherited: 2 manifests used, 1 dependency without a manifest, 1 not installed');
+    expect(stdout).toContain('Invalid manifests: bad-lib 0.1.0 (unsupported schemaVersion 2.0.0)');
+  });
+
+  it('lists the inherited packages with --details', () => {
+    const { stdout } = run(['analyze', 'src', '--details'], APP);
+    expect(stdout).toMatch(/list-utils 2\.0\.0 \(node_modules\/list-utils\/package\.json, output, BCD 7\.2\.0\)/);
+    expect(stdout).toMatch(/Safari 16 \(Array\.prototype\.toSorted\)/);
+    expect(stdout).toContain('without a manifest: plain-dep');
+    expect(stdout).toContain('not installed: missing-dep');
+  });
+
+  it('removes the section with --no-inherit', () => {
+    const { stdout } = run(['analyze', 'src', '--no-inherit'], APP);
+    expect(stdout).not.toContain('Inherited');
+    expect(stdout).toMatch(/Safari\s+15\.4/);
+  });
+
+  it('says when dependencies are declared but not installed', () => {
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'br-app-')), 'app');
+    fs.cpSync(APP, dir, { recursive: true, filter: (src) => !src.includes('node_modules') });
+    const { stdout } = run(['analyze', 'src'], dir);
+    expect(stdout).toContain('Inherited: none (dependencies are declared but not installed)');
+  });
+
+  it('check names the package that breaks the target', () => {
+    const { code, stdout } = run(['check', 'src', '--targets', 'safari >= 15.4'], APP);
+    expect(code).toBe(1);
+    expect(stdout).toMatch(/list-utils 2\.0\.0 \(manifest\): Array\.prototype\.toSorted/);
   });
 });

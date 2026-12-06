@@ -3,7 +3,7 @@
   "$id": "https://github.com/n0ss4/browser-requirements/schemas/report-1.json",
   "title": "browser-requirements report",
   "type": "object",
-  "required": ["schemaVersion", "tool", "analyzed", "datasets", "browsers", "baseline", "findings", "suppressions", "skipped", "polyfills", "unmapped", "options"],
+  "required": ["schemaVersion", "tool", "analyzed", "datasets", "browsers", "baseline", "findings", "suppressions", "skipped", "polyfills", "unmapped", "options", "inherited"],
   "additionalProperties": false,
   "properties": {
     "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
@@ -71,7 +71,27 @@
     "options": {
       "description": "1.1.0: choices that change the minimums",
       "type": "object", "required": ["includePolyfilled"], "additionalProperties": false,
-      "properties": { "includePolyfilled": { "type": "boolean" } }
+      "properties": {
+        "includePolyfilled": { "type": "boolean" },
+        "inheritDevDependencies": { "type": "boolean", "description": "1.2.0: devDependencies were followed when inheriting manifests" }
+      }
+    },
+    "inherited": {
+      "description": "1.2.0: compatibility manifests inherited from dependencies (FR-015)",
+      "type": "object", "required": ["status", "packages", "withoutManifest", "invalid", "missing"], "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["read", "disabled", "no-package-json", "not-installed"] },
+        "packages": { "type": "array", "items": { "$ref": "#/$defs/inheritedPackage" } },
+        "withoutManifest": { "type": "array", "items": { "$ref": "#/$defs/packageName" } },
+        "invalid": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["package", "manifest", "reason"], "additionalProperties": false,
+            "properties": { "package": { "$ref": "#/$defs/packageName" }, "version": { "type": "string" }, "manifest": { "type": "string" }, "reason": { "type": "string" } }
+          }
+        },
+        "missing": { "type": "array", "items": { "$ref": "#/$defs/packageName" } }
+      }
     }
   },
   "$defs": {
@@ -155,9 +175,58 @@
         },
         "couldRiseTo": {
           "type": "object", "required": ["version", "feature"], "additionalProperties": false,
-          "properties": { "version": { "$ref": "#/$defs/support" }, "feature": { "$ref": "#/$defs/featureId" } }
+          "properties": {
+            "version": { "$ref": "#/$defs/support" },
+            "feature": { "$ref": "#/$defs/featureId" },
+            "package": { "$ref": "#/$defs/packageName", "description": "1.2.0: set when the value comes from an inherited manifest" }
+          }
         },
-        "partialSince": { "$ref": "#/$defs/version" }
+        "partialSince": { "$ref": "#/$defs/version" },
+        "codeMinimum": {
+          "description": "1.2.0: minimum from the analysed code alone; present when inherited.status is read",
+          "oneOf": [ { "$ref": "#/$defs/support" }, { "type": "null" } ]
+        },
+        "limitedByPackages": {
+          "description": "1.2.0: inherited manifests whose minimum equals minimum, sorted by package",
+          "type": "array", "items": { "$ref": "#/$defs/packageRef" }
+        }
+      }
+    },
+    "packageName": { "type": "string", "pattern": "^(@[^/]+/)?[^/@][^/]*$" },
+    "packageRef": {
+      "type": "object", "required": ["package", "features"], "additionalProperties": false,
+      "properties": {
+        "package": { "$ref": "#/$defs/packageName" },
+        "version": { "type": "string" },
+        "features": { "type": "array", "items": { "$ref": "#/$defs/featureId" } }
+      }
+    },
+    "inheritedPackage": {
+      "type": "object",
+      "required": ["package", "manifest", "used", "browsers", "limitedBy", "missingBrowsers", "datasets", "analyzed"],
+      "additionalProperties": false,
+      "properties": {
+        "package": { "$ref": "#/$defs/packageName" },
+        "version": { "type": "string" },
+        "manifest": { "type": "string", "description": "Root-relative POSIX path of the package.json the manifest was read from" },
+        "used": { "enum": ["manifest", "analysis"] },
+        "browsers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/browserMinimum/properties/minimum" } },
+        "limitedBy": { "type": "object", "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/featureId" } } },
+        "missingBrowsers": { "type": "array", "items": { "type": "string" } },
+        "datasets": { "type": "object", "additionalProperties": { "type": "string" } },
+        "analyzed": { "enum": ["source", "output"] },
+        "disagreements": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["browser", "manifest", "analysis", "direction"], "additionalProperties": false,
+            "properties": {
+              "browser": { "type": "string" },
+              "manifest": { "$ref": "#/$defs/browserMinimum/properties/minimum" },
+              "analysis": { "$ref": "#/$defs/browserMinimum/properties/minimum" },
+              "direction": { "enum": ["analysis-higher", "analysis-lower"] }
+            }
+          }
+        }
       }
     }
   }

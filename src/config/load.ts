@@ -11,7 +11,7 @@ export class ConfigError extends Error {
 }
 
 const FEATURE_PATTERN = /^(javascript|api)\.[A-Za-z0-9_.$-]+$/;
-const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions']);
+const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies']);
 const SUPPRESSION_KEYS = new Set(['feature', 'files', 'reason']);
 
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -43,6 +43,11 @@ export function validateConfig(value: unknown, source = 'configuration'): Config
   if (raw.includePolyfilled !== undefined) {
     if (typeof raw.includePolyfilled !== 'boolean') throw new ConfigError(`${source}: "includePolyfilled" must be true or false`);
     config.includePolyfilled = raw.includePolyfilled;
+  }
+  for (const key of ['inherit', 'inheritDevDependencies'] as const) {
+    if (raw[key] === undefined) continue;
+    if (typeof raw[key] !== 'boolean') throw new ConfigError(`${source}: "${key}" must be true or false`);
+    config[key] = raw[key];
   }
   if (raw.suppressions !== undefined) {
     if (!Array.isArray(raw.suppressions)) throw new ConfigError(`${source}: "suppressions" must be an array`);

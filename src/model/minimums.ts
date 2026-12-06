@@ -1,4 +1,4 @@
-import type { BrowserId, BrowserMinimum, Feature, FeatureId, Finding, NextFeature, Support } from './types.js';
+import type { BrowserId, BrowserMinimum, Feature, FeatureId, Finding, Inherited, InheritedPackage, Manifest, NextFeature, PackageRef, Support } from './types.js';
 import { compareSupport, maxSupport } from './version.js';
 
 const NEXT_LIMIT = 5;
@@ -25,12 +25,74 @@ function supportIn(feature: Feature | undefined, browser: BrowserId): Support {
   return feature?.support[browser] ?? 'unknown';
 }
 
-/** Per-browser minimums with the features that set them (FR-001, FR-002, Clarification Q1). */
+/** Manifests inherited from dependencies, with each package's full manifest (research R25, R26). */
+export interface Inheritance {
+  inherited: Inherited;
+  manifests: ReadonlyMap<InheritedPackage, Manifest>;
+}
+
+/** Inherited packages that count toward minimums: only when inheritance was read, and not measured by the analysis (R27). */
+export function usedPackages(inheritance: Inheritance | undefined): InheritedPackage[] {
+  return inheritance?.inherited.status === 'read' ? inheritance.inherited.packages.filter((p) => p.used === 'manifest') : [];
+}
+
+/** null (no requirement) is below every Support value. */
+const orderNullable = (a: Support | null, b: Support | null) => (a === null || b === null ? (a === b ? 0 : a === null ? -1 : 1) : compareSupport(a, b));
+
+/**
+ * Per-browser minimums with the features that set them (FR-001, FR-002, Clarification Q1). With read
+ * inheritance, each minimum is also raised to every used manifest's minimum (FR-015, research R26).
+ */
 export function computeMinimums(
   findings: readonly Finding[],
   browsers: readonly BrowserId[],
   lookup: (id: FeatureId) => Feature | undefined,
   options: CountOptions = {},
+  inheritance?: Inheritance,
+): BrowserMinimum[] {
+  const rows = computeCodeMinimums(findings, browsers, lookup, options);
+  if (inheritance?.inherited.status !== 'read') return rows;
+  const used = usedPackages(inheritance);
+  return rows.map((row) => mergeInherited(row, used, inheritance.manifests));
+}
+
+function mergeInherited(code: BrowserMinimum, used: readonly InheritedPackage[], manifests: Inheritance['manifests']): BrowserMinimum {
+  const { browser } = code;
+  const contributing = used.filter((p) => Object.hasOwn(p.browsers, browser) && p.browsers[browser] !== null);
+  let minimum = code.minimum;
+  for (const p of contributing) if (orderNullable(p.browsers[browser]!, minimum) > 0) minimum = p.browsers[browser]!;
+
+  const limitedByPackages = contributing
+    .filter((p) => minimum !== null && compareSupport(p.browsers[browser]!, minimum) === 0)
+    .sort((a, b) => byId(a.package, b.package))
+    .map((p): PackageRef => ({ package: p.package, ...(p.version ? { version: p.version } : {}), features: [...(p.limitedBy[browser] ?? [])] }));
+
+  const row: BrowserMinimum = { browser, minimum, limitedBy: code.limitedBy, next: code.next };
+  if (orderNullable(code.minimum, minimum) < 0) {
+    // A dependency raised the minimum: the code's limiting features become the next ones.
+    const former = code.minimum === null ? [] : code.limitedBy.map((feature): NextFeature => ({ feature, version: code.minimum! }));
+    row.limitedBy = [];
+    row.next = [...former, ...code.next].slice(0, NEXT_LIMIT);
+  } else if (code.partialSince) {
+    row.partialSince = code.partialSince;
+  }
+
+  let rise = code.couldRiseTo;
+  for (const p of used) {
+    const candidate = manifests.get(p)?.browsers[browser]?.couldRiseTo;
+    if (candidate && (!rise || compareSupport(candidate.version, rise.version) > 0)) rise = { version: candidate.version, feature: candidate.feature, package: p.package };
+  }
+  if (rise && orderNullable(rise.version, minimum) > 0) row.couldRiseTo = rise;
+  row.codeMinimum = code.minimum;
+  row.limitedByPackages = limitedByPackages;
+  return row;
+}
+
+function computeCodeMinimums(
+  findings: readonly Finding[],
+  browsers: readonly BrowserId[],
+  lookup: (id: FeatureId) => Feature | undefined,
+  options: CountOptions,
 ): BrowserMinimum[] {
   const counting = [...new Set(findings.filter((f) => counts(f, options)).map((f) => f.feature))].sort(byId);
   const probable = [...new Set(findings.filter((f) => contributesToCouldRise(f, options)).map((f) => f.feature))].sort(byId);

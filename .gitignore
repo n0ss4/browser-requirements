@@ -16,3 +16,12 @@ coverage/
 !tests/fixtures/ship/dist/
 !tests/fixtures/ship/dist-unmapped/
 !tests/fixtures/ship/dist-webpack/
+
+# Milestone 4 fixture: committed dependency stand-ins, a library build and a bundle
+# (also overrides global "MANIFEST" and "lib/" ignores)
+!tests/fixtures/manifest/
+!tests/fixtures/manifest/lib/
+!tests/fixtures/manifest/lib/dist/
+!tests/fixtures/manifest/lib-stale/dist/
+!tests/fixtures/manifest/**/node_modules/
+!tests/fixtures/manifest/bundled/dist/

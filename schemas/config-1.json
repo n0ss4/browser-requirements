@@ -10,6 +10,8 @@
     "targets": { "type": "string", "description": "Browserslist query used by `check`" },
     "ignore": { "type": "array", "items": { "type": "string" } },
     "includePolyfilled": { "type": "boolean", "default": false, "description": "Count features covered by a recognized polyfill toward the minimums (1.1.0)" },
+    "inherit": { "type": "boolean", "default": true, "description": "Merge compatibility manifests published by dependencies (1.2.0, FR-015)" },
+    "inheritDevDependencies": { "type": "boolean", "default": false, "description": "Also follow devDependencies of the analysed package when inheriting (1.2.0)" },
     "suppressions": {
       "type": "array",
       "items": {

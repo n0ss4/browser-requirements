@@ -1,7 +1,7 @@
 import Table from 'cli-table3';
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
-import type { BrowserMinimum, Finding, Location, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
+import type { BrowserMinimum, Disagreement, Finding, InheritedPackage, Location, PackageRef, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
 import { countsIn } from '../model/minimums.js';
 import { compareSupport } from '../model/version.js';
 import { styler } from './style.js';
@@ -27,6 +27,16 @@ const originNote = (f: Finding) => (f.origin.type === 'dependency' ? ` (${f.orig
 const where = (f: Finding) => position(f.location) + originNote(f);
 const featureName = (id: string, findings: readonly Finding[]) => findings.find((f) => f.feature === id)?.name ?? byId(id)?.name ?? id;
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const packageLabel = (p: { package: string; version?: string }) => `${p.package}${p.version ? ` ${p.version}` : ''}`;
+
+/** `list-utils 2.0.0 (manifest, BCD 7.2.0)`: the BCD version only when it differs from the report's (R26). */
+function manifestNote(ref: PackageRef, report: Report): string {
+  const bcd = report.inherited.packages.find((p) => p.package === ref.package && p.version === ref.version)?.datasets['browser-compat-data'];
+  const differs = bcd !== undefined && bcd !== report.datasets['browser-compat-data'];
+  return `${packageLabel(ref)} (manifest${differs ? `, BCD ${bcd}` : ''})`;
+}
+
 function limitingFindings(row: BrowserMinimum, report: Report): Finding[] {
   const limiting = new Set(row.limitedBy);
   const counting = countsIn(report);
@@ -48,17 +58,25 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
   const table = new Table({ ...PLAIN_TABLE, head: ['Browser', 'Minimum', 'Limited by', 'Where'].map((h) => s('bold', h)) });
   for (const row of report.browsers) {
     const limiting = limitingFindings(row, report);
+    const packages = row.limitedByPackages ?? [];
     const first = limiting[0];
     const more = limiting.length > 1 ? s('dim', ` (+${limiting.length - 1} more)`) : '';
     const minimum = row.minimum === 'not-supported' ? s('red', 'not supported') : formatSupport(row.minimum);
+    // A row set only by dependencies' manifests names the package instead of a location (R26).
+    const byPackage = row.limitedBy.length === 0 && packages.length > 0;
+    const features = byPackage ? [...new Set(packages.flatMap((p) => p.features))] : row.limitedBy;
+    const morePackages = packages.length > 1 ? s('dim', ` (+${packages.length - 1} more)`) : '';
     table.push([
       browserName(row.browser),
       row.partialSince ? `${minimum} ${s('dim', `(partial ${row.partialSince})`)}` : minimum,
-      row.limitedBy.map((id) => featureName(id, findings)).join(', ') || s('dim', '—'),
-      first ? where(first) + more : '',
+      features.map((id) => featureName(id, findings)).join(', ') || s('dim', '—'),
+      byPackage ? manifestNote(packages[0]!, report) + morePackages : first ? where(first) + more : '',
     ]);
   }
   lines.push(table.toString(), '');
+
+  const inheritedLines = inheritedSummary(report);
+  if (inheritedLines.length > 0) lines.push(...inheritedLines.map((line) => (line.startsWith('Inherited') ? line : s('yellow', line))), '');
 
   if (report.unmapped.length > 0) {
     const n = report.unmapped.length;
@@ -91,8 +109,54 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
   return `${lines.join('\n')}\n`;
 }
 
-function details(report: Report, s: ReturnType<typeof styler>): string[] {
+const requirement = (browser: string, s: Support | null) => (s === null ? `no minimum ${browserName(browser)} version` : `${browserName(browser)} ${formatSupport(s)}`);
+
+/** `late-dep 1.0.0: the bundled code needs Safari 15.4, its manifest says 15 (manifest ignored, analysis used)` (R27). */
+const disagreementText = (p: InheritedPackage, d: Disagreement) =>
+  `${packageLabel(p)}: the bundled code needs ${requirement(d.browser, d.analysis)}, its manifest says ${formatSupport(d.manifest)} (manifest ignored, analysis used)`;
+
+/** The lines after the table about inherited manifests (contracts/cli.md "Inherited manifests"). */
+function inheritedSummary(report: Report): string[] {
+  const inherited = report.inherited;
+  if (!inherited) return [];
+  if (inherited.status === 'not-installed') return ['Inherited: none (dependencies are declared but not installed)'];
+  if (inherited.status !== 'read') return [];
+  const used = inherited.packages.filter((p) => p.used === 'manifest').length;
+  const measured = inherited.packages.length - used;
+  const parts = [plural(used, 'manifest used', 'manifests used')];
+  if (measured > 0) parts.push(`${measured} measured in the bundle`);
+  parts.push(plural(inherited.withoutManifest.length, 'dependency without a manifest', 'dependencies without a manifest'));
+  if (inherited.missing.length > 0) parts.push(`${inherited.missing.length} not installed`);
+  const lines = [`Inherited: ${parts.join(', ')}`];
+  for (const p of inherited.packages) {
+    for (const d of p.disagreements ?? []) if (d.direction === 'analysis-higher') lines.push(`  ⚠ ${disagreementText(p, d)}`);
+  }
+  if (inherited.invalid.length > 0) lines.push(`Invalid manifests: ${inherited.invalid.map((i) => `${packageLabel(i)} (${i.reason})`).join(', ')}`);
+  return lines;
+}
+
+function inheritedDetails(report: Report, s: ReturnType<typeof styler>): string[] {
+  const inherited = report.inherited;
+  if (!inherited || inherited.status !== 'read') return [];
   const out: string[] = [];
+  const describe = (p: InheritedPackage) =>
+    `  ${packageLabel(p)} (${p.manifest}, ${p.analyzed}, BCD ${p.datasets['browser-compat-data'] ?? 'unknown'})${p.used === 'analysis' ? ' — measured in the bundle, manifest not used' : ''}`;
+  for (const p of inherited.packages) {
+    out.push(describe(p));
+    for (const [browser, minimum] of Object.entries(p.browsers)) {
+      const features = (p.limitedBy[browser] ?? []).map((id) => featureName(id, report.findings)).join(', ');
+      out.push(`    ${browserName(browser)} ${formatSupport(minimum)}${features ? ` (${features})` : ''}`);
+    }
+    if (p.missingBrowsers.length > 0) out.push(s('dim', `    no data for ${p.missingBrowsers.map(browserName).join(', ')}`));
+    for (const d of p.disagreements ?? []) if (d.direction === 'analysis-lower') out.push(s('dim', `    ${disagreementText(p, d)}`));
+  }
+  if (inherited.withoutManifest.length > 0) out.push(s('dim', `  without a manifest: ${inherited.withoutManifest.join(', ')}`));
+  if (inherited.missing.length > 0) out.push(s('dim', `  not installed: ${inherited.missing.join(', ')}`));
+  return out.length > 0 ? [s('bold', 'Inherited:'), ...out] : [];
+}
+
+function details(report: Report, s: ReturnType<typeof styler>): string[] {
+  const out: string[] = [...inheritedDetails(report, s)];
   for (const row of report.browsers) {
     if (row.next.length === 0 && !row.couldRiseTo) continue;
     out.push(s('bold', `${browserName(row.browser)}:`));
@@ -146,6 +210,7 @@ export function targetCheckToText(targets: TargetSet, check: TargetCheck, option
       lines.push(`    ${featureName(id, uses)}${support ? s('dim', ` (${browserName(v.browser)} ${formatSupport(support)})`) : ''}`);
       for (const f of uses) lines.push(s('dim', `      ${where(f)}  ${f.snippet}`));
     }
+    for (const p of v.packages ?? []) lines.push(`    ${packageLabel(p)} (manifest): ${p.features.map((id) => featureName(id, v.findings)).join(', ')}`);
   }
   if (check.unknown.length > 0) lines.push(s('yellow', `No data, not checked: ${check.unknown.join(', ')}`));
   lines.push(check.met ? s('green', '✓ All targets met') : s('red', `${check.violations.length} target${check.violations.length === 1 ? '' : 's'} not met`));

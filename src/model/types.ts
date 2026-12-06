@@ -101,9 +101,20 @@ export interface BrowserMinimum {
   limitedBy: FeatureId[];
   /** Up to 5 next-highest features. */
   next: NextFeature[];
-  /** Highest probable finding above the minimum (Clarification Q1). */
-  couldRiseTo?: { version: Support; feature: FeatureId };
+  /** Highest probable finding (or inherited manifest's `couldRiseTo`) above the minimum (Clarification Q1). */
+  couldRiseTo?: { version: Support; feature: FeatureId; package?: string };
   partialSince?: Version;
+  /** Minimum from the analysed code alone; present when `inherited.status` is `read` (M4, R26). */
+  codeMinimum?: Support | null;
+  /** Inherited manifests whose minimum equals `minimum`, sorted by package (M4, R26). */
+  limitedByPackages?: PackageRef[];
+}
+
+/** A package and the features of its manifest that set a minimum (M4). */
+export interface PackageRef {
+  package: string;
+  version?: string;
+  features: FeatureId[];
 }
 
 export interface Datasets {
@@ -135,10 +146,68 @@ export interface Report {
   unmapped: UnmappedFile[];
   /** Choices that change the minimums. */
   options: ReportOptions;
+  /** Compatibility manifests inherited from dependencies (M4, FR-015). */
+  inherited: Inherited;
 }
 
 export interface ReportOptions {
   includePolyfilled: boolean;
+  /** devDependencies were followed when inheriting manifests (1.2.0). */
+  inheritDevDependencies: boolean;
+}
+
+/** One browser of a compatibility manifest (M4, contracts/manifest-spec.md). */
+export interface ManifestBrowser {
+  minimum: Support | null;
+  limitedBy: FeatureId[];
+  partialSince?: Version;
+  couldRiseTo?: { version: Support; feature: FeatureId };
+}
+
+/** The value of `browserRequirements` in a package.json (research R22, R23). */
+export interface Manifest {
+  schemaVersion: string;
+  generator: { name: string; version: string };
+  analyzed: 'source' | 'output';
+  datasets: Datasets;
+  browsers: Record<BrowserId, ManifestBrowser>;
+  where?: Record<FeatureId, string>;
+  baseline?: Report['baseline'];
+  suppressions?: { feature: FeatureId; reason: string }[];
+}
+
+export interface Disagreement {
+  browser: BrowserId;
+  manifest: Support | null;
+  analysis: Support | null;
+  direction: 'analysis-higher' | 'analysis-lower';
+}
+
+/** A dependency with a valid manifest (research R25–R27). */
+export interface InheritedPackage {
+  package: string;
+  version?: string;
+  /** Root-relative POSIX path of the package.json the manifest was read from. */
+  manifest: string;
+  /** `analysis` when the package's code is in the analysed build output (R27). */
+  used: 'manifest' | 'analysis';
+  browsers: Record<BrowserId, Support | null>;
+  limitedBy: Record<BrowserId, FeatureId[]>;
+  missingBrowsers: BrowserId[];
+  datasets: Record<string, string>;
+  analyzed: 'source' | 'output';
+  disagreements?: Disagreement[];
+}
+
+export type InheritedStatus = 'read' | 'disabled' | 'no-package-json' | 'not-installed';
+
+/** The report's `inherited` section (research R25). */
+export interface Inherited {
+  status: InheritedStatus;
+  packages: InheritedPackage[];
+  withoutManifest: string[];
+  invalid: { package: string; version?: string; manifest: string; reason: string }[];
+  missing: string[];
 }
 
 export type Direction = 'raised' | 'lowered' | 'unchanged';
@@ -152,11 +221,21 @@ export interface Comparison {
     head: Support | null;
     direction: Direction;
     cause: { feature: FeatureId; findings: Finding[] }[];
+    /** Inherited manifests that newly set (raised) or no longer set (lowered) the minimum (1.2.0). */
+    inheritedCause?: InheritedCause[];
   }[];
   datasets: { base: Datasets; head: Datasets };
   errors: string[];
   /** Non-fatal differences between the reports, e.g. different options. */
   warnings?: string[];
+}
+
+export interface InheritedCause {
+  package: string;
+  version?: string;
+  baseVersion?: string;
+  minimum: Support | null;
+  features: FeatureId[];
 }
 
 export interface TargetSet {
@@ -173,6 +252,8 @@ export interface TargetCheck {
     minimum: Support;
     features: FeatureId[];
     findings: Finding[];
+    /** Inherited manifests that break the target (M4). */
+    packages?: PackageRef[];
   }[];
   /** Target browsers without BCD data; never counted as met. */
   unknown: string[];
@@ -190,6 +271,11 @@ export interface Config {
   ignore?: string[];
   includePolyfilled?: boolean;
   suppressions?: ConfigSuppression[];
+  /** Merge compatibility manifests published by dependencies (default true). */
+  inherit?: boolean;
+  /** Also follow the analysed package's devDependencies when inheriting (default false). */
+  inheritDevDependencies?: boolean;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.1.0';
+export const REPORT_SCHEMA_VERSION = '1.2.0';
+export const MANIFEST_SCHEMA_VERSION = '1.0.0';

@@ -1,0 +1,10 @@
+{
+  "name": "manifest-bundled",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "lagging-lib": "^1.0.0",
+    "shaken-lib": "^1.0.0",
+    "external-lib": "^1.0.0"
+  }
+}
