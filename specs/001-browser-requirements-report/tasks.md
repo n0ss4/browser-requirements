@@ -1,16 +1,17 @@
 ---
 
-description: "Task list for Browser Requirements Report, Milestone 1 (US1 + US2)"
+description: "Task list for Browser Requirements Report, Milestone 1 (US1 + US2, done) and Milestone 3 (US3)"
 ---
 
-# Tasks: Browser Requirements Report (Milestone 1)
+# Tasks: Browser Requirements Report (Milestones 1 and 3)
 
 **Input**: Design documents from `specs/001-browser-requirements-report/`
 
 **Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md),
 [data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
 
-**Scope**: User Story 1 (P1) and User Story 2 (P2) only. US3–US5 will get their own task lists.
+**Scope**: Milestone 1 = User Story 1 (P1) and User Story 2 (P2), Phases 1–5, complete in 0.1.
+Milestone 3 = User Story 3 (P3), Phases 6–9 at the end of this file. US4–US5 will get their own task lists.
 
 **Tests**: Included and mandatory. Constitution principle VI requires fixtures that prove each detector
 fires on the construct and not on look-alikes, written before the implementation and failing first.
@@ -20,7 +21,7 @@ fires on the construct and not on look-alikes, written before the implementation
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependency on unfinished tasks)
-- **[Story]**: User story the task belongs to (US1, US2)
+- **[Story]**: User story the task belongs to (US1, US2, US3)
 - Paths are relative to the repository root (single project, see plan.md "Project Structure")
 
 ## Conventions used by every task
@@ -257,4 +258,133 @@ Modules: T056 load.ts · T057 suppressions.ts · T059 compare.ts · T060 targets
 
 - [P] tasks touch different files and do not depend on unfinished tasks.
 - Every task names its file(s); follow contracts/ and data-model.md exactly for names and shapes.
-- Do not add features beyond Milestone 1 (no source maps, dependency attribution, manifest or coverage yet).
+- Milestone 1 tasks did not add source maps, dependency attribution, manifest or coverage. Milestone 3 tasks
+  add source maps, dependency attribution and polyfills only (no manifest or coverage yet).
+
+---
+
+# Milestone 3: User Story 3 - Analyze what actually ships to users (Priority: P3)
+
+**Input**: plan.md "Milestone 3 iteration", research.md R15–R21, data-model.md "Milestone 3 changes",
+contracts/ (report schema 1.1.0, comparison `warnings`, config `includePolyfilled`, cli.md "Build output",
+library-api.md), quickstart.md Scenarios 8–12, spec Clarifications of 2026-12-06.
+
+**Goal**: analysing build output gives the truth about what ships: lowered syntax does not count,
+findings map back to original sources, dependency findings name their package and version, polyfilled
+features are listed but do not raise the minimums, unmapped files are analysed and reported, and minified
+calls whose method name belongs to one built-in family are certain.
+
+**Independent Test** (spec US3): `analyze tests/fixtures/ship/dist --kind output --format json` reports no
+optional chaining, a certain `findLast` attributed to `late-dep` with its original location, and
+`toSorted` / `at` listed as polyfilled without setting any minimum (quickstart Scenarios 8–10).
+
+**Tests**: mandatory, written first and failing first (constitution VI), as in Milestone 1.
+
+---
+
+## Phase 6: Setup and foundation for Milestone 3
+
+**Purpose**: dependencies, fixtures, types and schema 1.1.0. Plan delivery order step 1.
+
+**⚠️ CRITICAL**: Phases 7–9 depend on this phase.
+
+- [ ] T070 Add dependencies with pnpm: runtime `@jridgewell/trace-mapping` (^0.3.31); dev `core-js-compat` (^3.51.0) and `esbuild` (^0.25) in `package.json`; run `pnpm install` and commit `pnpm-lock.yaml`
+- [ ] T071 Add to `.gitignore`, after the existing rules: `!tests/fixtures/ship/node_modules/` and `!tests/fixtures/ship/dist/` (and the same for `dist-unmapped/`) so the committed fixture dependency and bundles are tracked
+- [ ] T072 [P] [US3] Create the ship fixture sources: `tests/fixtures/ship/src/main.ts` (imports `./list.ts` and `late-dep`, uses optional chaining `o?.a ?? 0`, and `import 'core-js/actual/array/to-sorted'`), `tests/fixtures/ship/src/list.ts` (`export const sorted = (xs: number[]) => xs.toSorted((a, b) => a - b)` on a parameter, and `xs.at(-1)`), `tests/fixtures/ship/src/polyfills.ts` (`if (!Array.prototype.at) { Array.prototype.at = function (i) { /* … */ }; }`), `tests/fixtures/ship/package.json` (`{"name":"ship-fixture","private":true}`)
+- [ ] T073 [P] [US3] Create the fixture packages: `tests/fixtures/ship/node_modules/late-dep/package.json` (`{"name":"late-dep","version":"1.0.0","main":"index.js"}`) and `index.js` exporting `lastBig = (xs) => xs.findLast((x) => x > 1)`; `tests/fixtures/ship/node_modules/@scope/scoped-dep/package.json` (`version` `2.3.4`) and `index.js` using `'a'.replaceAll('a', 'b')` on a parameter; `tests/fixtures/ship/node_modules/core-js/package.json` (`version` `3.51.0`), `actual/array/to-sorted.js` requiring `../../modules/es.array.to-sorted.js`, and `modules/es.array.to-sorted.js` containing a minimal stand-in that defines `toSorted` through an internal helper (no real core-js code)
+- [ ] T074 [US3] Write `scripts/build-ship-fixture.ts` (run with `tsx`, added to `package.json` as `fixtures:ship`): with esbuild's JS API bundle `tests/fixtures/ship/src/main.ts` (`bundle`, `minify`, `sourcemap: true`, `sourcesContent: true`, `target: 'es2019'`, `format: 'esm'`, `absWorkingDir` the fixture dir) to `tests/fixtures/ship/dist/main.js` + `main.js.map`; then write `tests/fixtures/ship/dist-unmapped/` with `nomap.js` (bundle without `sourceMappingURL` and no adjacent map), `dangling.js` (`//# sourceMappingURL=dangling.js.map`, map absent), `invalid.js` + `invalid.js.map` (map content `{"version":2}`), and `inline.js` (inline `data:application/json;base64,` map) for R16; also a `tests/fixtures/ship/dist-webpack/` case with a hand-written map whose `sources` use `webpack://ship/./src/list.ts` and `webpack://ship/./node_modules/.pnpm/late-dep@1.0.0/node_modules/late-dep/index.js`; run it once and commit the outputs (depends on T070, T072, T073)
+- [ ] T075 [US3] Extend `src/model/types.ts` per data-model.md "Milestone 3 changes": `Origin` = `{ type: 'project' } | { type: 'dependency'; package: string; version?: string } | { type: 'unknown' }`; `Finding.generated?: Location`; `Finding.polyfilled?: { via: 'package' | 'pattern'; package?: string; location: Location }`; `Polyfill` (`feature`, `via`, `package?`, `location`); `UnmappedFile` (`file`, `reason: 'no-source-map' | 'source-map-not-found' | 'invalid-source-map'`, `detail?`); `Report.polyfills: Polyfill[]`, `Report.unmapped: UnmappedFile[]`, `Report.options: { includePolyfilled: boolean }`; `Comparison.warnings?: string[]`; `Config.includePolyfilled?: boolean`; `REPORT_SCHEMA_VERSION = '1.1.0'`
+- [ ] T076 [P] Copy the updated contracts to the published schemas: `contracts/report.schema.json` → `schemas/report-1.json`, `contracts/comparison.schema.json` → `schemas/comparison-1.json`, `contracts/config.schema.json` → `schemas/config-1.json` (keep `$id` values)
+- [ ] T077 [US3] Make `src/analysis/analyze.ts` emit `polyfills: []`, `unmapped: []` and `options: { includePolyfilled }` (from `AnalyzeOptions.includePolyfilled ?? config.includePolyfilled ?? false`), and accept `includePolyfilled` in `src/config/load.ts` validation (boolean only, else `ConfigError`); update `tests/contract/report-schema.test.ts` and `tests/contract/config-schema.test.ts` expectations for 1.1.0 (depends on T075, T076)
+
+**Checkpoint**: `pnpm typecheck` and `pnpm test` pass; all Milestone 1 tests still green; reports validate against schema 1.1.0.
+
+---
+
+## Phase 7: Source maps and dependency attribution (US3 scenarios 1–2, FR-012)
+
+**Purpose**: plan delivery order steps 2–4; quickstart Scenarios 8, 9 and 11.
+
+### Tests for Phase 7 (write first, must fail)
+
+- [ ] T078 [P] [US3] Write `tests/unit/sourcemaps.test.ts` for `src/analysis/sourcemaps.ts`: finds the **last** `//# sourceMappingURL=` (and legacy `//@`) comment; decodes inline base64 `data:` maps; falls back to `<file>.map` when there is no comment; reasons exactly `no-source-map`, `source-map-not-found` (with the missing path in `detail`), `invalid-source-map` (bad JSON, `version` ≠ 3, decode failure); `http:`/`https:` URLs → `source-map-not-found` without any network access; `mapPosition` converts the 1-based finding column to 0-based and back; path normalization strips `webpack://<name>/` (any `<scheme>://<name>/`) and a leading `./`, applies `sourceRoot`, resolves against the map's directory, and returns root-relative POSIX paths (may start with `../`, never absolute); an unmapped position returns `null` (fixtures from T074)
+- [ ] T079 [P] [US3] Write `tests/unit/origin.test.ts` for `src/analysis/origin.ts`: `node_modules/late-dep/index.js` → `late-dep`; `node_modules/@scope/scoped-dep/index.js` → `@scope/scoped-dep`; `node_modules/.pnpm/late-dep@1.0.0/node_modules/late-dep/index.js` → `late-dep` (last `node_modules/` wins); version read from the package's `package.json` on disk when it exists and has a string `version`, else omitted; version lookups cached per package directory; paths without `node_modules/` → `{ type: 'project' }`; the package name must match `^(@[^/]+/)?[^/@][^/]*$`
+- [ ] T080 [P] [US3] Write `tests/unit/detectors/builtins-output.test.ts`: in output mode, `e.toSorted()` and `e.findLast()` on unknown receivers are `certain` (Array/TypedArray family, attributed to the earliest-support candidate), `e.replaceAll()` is `certain` (single owner), `e.at()` and `e.includes()` stay `probable`; in source mode all four keep the Milestone 1 rule (unknown receiver → `probable`)
+- [ ] T081 [P] [US3] Write `tests/integration/analyze-ship.test.ts` (library `analyze` on the committed fixtures): on `tests/fixtures/ship/dist` no finding has feature `javascript.operators.optional_chaining` and `analyzed.kind` is `output`; the `findLast` finding is certain with `location.file` `node_modules/late-dep/index.js`, `origin` `{ type: 'dependency', package: 'late-dep', version: '1.0.0' }`, `generated.file` `dist/main.js`, and a snippet taken from `sourcesContent`; project findings have `location.file` under `src/` and `origin.type` `project`; on `dist-unmapped` every file is analysed, findings keep build locations with `origin.type` `unknown`, `unmapped` lists `dangling.js`, `invalid.js` and `nomap.js` with their reasons (sorted by file) and not `inline.js`; on `dist-webpack` locations are `src/list.ts` and `node_modules/.pnpm/late-dep@1.0.0/node_modules/late-dep/index.js` attributed to `late-dep`; two runs produce byte-identical JSON
+- [ ] T082 [P] [US3] Write `tests/integration/cli-analyze-output.test.ts`: `analyze tests/fixtures/ship/dist-unmapped --kind output` exits 0 and prints an `Unmapped:` section after the table with one line per file and reason (contracts/cli.md); for `tests/fixtures/ship/dist` the "Where" column shows `node_modules/late-dep/index.js:<line>:<col> (late-dep 1.0.0)` for the dependency finding
+
+### Implementation for Phase 7
+
+- [ ] T083 [P] [US3] Implement `src/analysis/sourcemaps.ts` with `@jridgewell/trace-mapping` (`TraceMap`, `originalPositionFor`, `sourceContentFor`): `loadSourceMap(file, code, root): { map: LoadedMap } | { unmapped: UnmappedFile }` per research R16, `mapPosition(map, line, column): { file, line, column } | null`, `sourceLine(map, file, line): string | undefined`, and path normalization per R17, to pass T078
+- [ ] T084 [P] [US3] Implement `src/analysis/origin.ts`: `originOf(originalPath, root, cache): Origin` per research R18, to pass T079
+- [ ] T085 [US3] Map findings in `src/analysis/analyze.ts` when `kind` is `output`: after a file parses, load its map (T083); for each finding replace `location` with the mapped position, set `generated` to the build position, take `snippet` from `sourceLine` when available (trimmed, max 120 chars), set `origin` via `originOf`; unmapped positions keep the build location with `origin: { type: 'unknown' }`; unmapped files keep build locations with `origin: { type: 'unknown' }` and add an `UnmappedFile` to `report.unmapped`; drop the map with the AST after each file (R21); keep findings sorted by the (mapped) location; `.map` files are never analysed (depends on T077, T083, T084)
+- [ ] T086 [US3] Pass the analysis kind to the walk (`analyzeSource(file, code, { kind })` in `src/analysis/walk.ts`, a `kind` field on `WalkContext` in `src/analysis/context.ts`) and implement the output-mode family rule in `detectInstanceCall` in `src/analysis/detectors/builtins.ts`: when the receiver is unknown and `kind === 'output'`, report `certain` if every candidate owner is in one family (`{Array, TypedArray}` or a single owner), using the earliest-support candidate; otherwise `probable` (research R20), to pass T080 (depends on T085 for the `analyze` call site)
+- [ ] T087 [US3] Read inline suppressions from original sources in `src/config/suppressions.ts` and `src/analysis/analyze.ts`: for each original source that received at least one mapped finding and has `sourcesContent`, parse it with `parseFile` and apply `parseInlineSuppressions` to the findings located in that source; config suppression `files` globs match the mapped `location.file` (research R17) (depends on T085)
+- [ ] T088 [US3] Update `src/output/text.ts`: "Where" column appends ` (<package> <version>)` (or ` (<package>)`) for dependency findings; print the `Unmapped:` section from contracts/cli.md after the table when `report.unmapped` is not empty; `--details` shows `generated` positions for mapped findings, to pass T082 (depends on T085)
+
+**Checkpoint**: T078–T082 pass; quickstart Scenarios 8, 9 and 11 behave as described.
+
+---
+
+## Phase 8: Polyfill recognition (US3 scenario 3, FR-013)
+
+**Purpose**: plan delivery order steps 5–6; quickstart Scenario 10.
+
+### Tests for Phase 8 (write first, must fail)
+
+- [ ] T089 [P] [US3] Write `tests/unit/build-polyfills.test.ts` for the generator: `es.array.to-sorted` → `javascript.builtins.Array.toSorted`; `es.typed-array.to-sorted` → `javascript.builtins.TypedArray.toSorted`; `es.object.group-by` → `javascript.builtins.Object.groupBy`; `web.structured-clone` → `api.structuredClone`; `esnext.*` modules and modules with no BCD key are dropped; es-shims names `array.prototype.tosorted`, `object.groupby`, `string.prototype.replaceall` map to their features; the six reviewed single-feature packages from research R19 map as listed; output is sorted and deterministic
+- [ ] T090 [P] [US3] Write `tests/unit/polyfills.test.ts` for `src/analysis/polyfills.ts`, package recognition: map `sources` containing `node_modules/core-js/modules/es.array.to-sorted.js` → `toSorted` via `package` `core-js`; specifiers `core-js/actual/array/to-sorted`, `core-js/stable/object/group-by`, `core-js/modules/es.array.to-sorted.js` in `import`, side-effect `import '…'` and `require('…')`; whole-package `core-js`, `core-js/stable`, `core-js/actual`, `core-js/full` cover every mapped core-js feature; `array.prototype.tosorted` and `whatwg-fetch` as packages; type-only imports are ignored
+- [ ] T091 [P] [US3] Write `tests/unit/install-patterns.test.ts`, positives: `if (!Array.prototype.at) Array.prototype.at = f`; `if (!('at' in Array.prototype)) …`; `if (typeof Array.prototype.at !== 'function') …`; `Array.prototype.at || (Array.prototype.at = f)`; `Array.prototype.at ||= f`; `Array.prototype.at = Array.prototype.at || f`; `Object.defineProperty(Array.prototype, 'at', …)`, `Reflect.defineProperty(…)`, `Object.defineProperties(Array.prototype, { at: … })`; static `Object.groupBy ||= f`; global `if (!globalThis.structuredClone) globalThis.structuredClone = f` (also `window.`, `self.`); look-alikes that must NOT be installs: unconditional `Array.prototype.at = f`, an assignment guarded by a different member (`if (!Array.prototype.flat) Array.prototype.at = f`), assignment in the truthy branch (`if (Array.prototype.at) Array.prototype.at = f`), `defineProperty` with a computed non-literal key, and a locally shadowed `Array`
+- [ ] T092 [P] [US3] Extend `tests/unit/minimums.test.ts`: a polyfilled certain finding does not count unless `includePolyfilled` is true; `couldRiseTo` ignores polyfilled probable findings likewise
+- [ ] T093 [P] [US3] Extend `tests/integration/analyze-ship.test.ts`: on `tests/fixtures/ship/dist`, `polyfills` contains `javascript.builtins.Array.toSorted` (`via: 'package'`, `package: 'core-js'`, location in `node_modules/core-js/…`) and `javascript.builtins.Array.at` (`via: 'pattern'`, location `src/polyfills.ts:<line>:<col>`), sorted by feature id, one entry per feature, `package` preferred over `pattern` when both match; matching findings carry `polyfilled` and set no minimum; with `includePolyfilled: true` Safari is at least 16 and `options.includePolyfilled` is `true`; source-mode analysis of `tests/fixtures/ship/src` also recognizes the core-js import and the pattern
+- [ ] T094 [P] [US3] Extend `tests/unit/compare.test.ts`: a feature that becomes polyfilled in head lowers the minimum and the cause names the polyfill; reports with different `options.includePolyfilled` add a message to `warnings` and do not set `errors`
+
+### Implementation for Phase 8
+
+- [ ] T095 [US3] Extend `scripts/lib/build-features.ts` and `scripts/generate-data.ts` to add a `polyfills` table to `src/data/generated/features.json` (`{ modules: Record<string, FeatureId[]>, packages: Record<string, FeatureId[]>, wholePackages: string[] }`) from `core-js-compat/modules`, the built-in features (es-shims names) and the reviewed list in research R19; record `core-js-compat` in `datasets`; run `pnpm generate:data` and commit the result, to pass T089
+- [ ] T096 [P] [US3] Implement `src/data/polyfills.ts`: typed lookups `featuresForModulePath(path)`, `featuresForSpecifier(specifier)`, `featuresForPackage(name)` over the generated table (core-js entry-point paths `core-js/{actual,stable,full,es,web}/<owner>/<member>` converted to the same keys as modules) (depends on T095)
+- [ ] T097 [US3] Implement `src/analysis/polyfills.ts`: `polyfillsFromSources(sources, root)` (map `sources` → package polyfills with the first source as location) and `polyfillsFromSpecifiers(specifiers)`; collect `import`/`require` specifiers with their locations and install patterns (research R19) during the existing walk in `src/analysis/walk.ts`, returning them in `FileAnalysis`; patterns resolve owners only when the root identifier is a true global (scope analysis), to pass T090 and T091 (depends on T096)
+- [ ] T098 [US3] Wire polyfills into `src/analysis/analyze.ts` and `src/model/minimums.ts`: merge polyfills from every file (and every map's `sources`) into `report.polyfills` (one per feature, earliest by location, `package` before `pattern`); mark matching findings `polyfilled` across the whole analysis (Clarification Q5); `counts()` and could-rise-to exclude polyfilled findings unless `includePolyfilled`; to pass T092 and T093 (depends on T085, T097)
+- [ ] T099 [US3] Update `src/model/compare.ts`: name the polyfill in the cause when a minimum is lowered because a feature became polyfilled; add `warnings` when `options.includePolyfilled` differs (treat a missing `options` in a 1.0.0 report as `false`), to pass T094
+- [ ] T100 [US3] Add `--include-polyfilled` to `analyze` and `check` in `src/bin/cli.ts`; pass `includePolyfilled` through `src/index.ts`; text output adds `Polyfilled: N` to the summary line and `--details` lists each polyfill with how it was recognized (contracts/cli.md); `src/output/markdown.ts` shows the package for dependency findings in causes (depends on T098, T099)
+
+**Checkpoint**: T089–T094 pass; quickstart Scenario 10 behaves as described.
+
+---
+
+## Phase 9: Polish for Milestone 3
+
+- [ ] T101 Update `scripts/bench.ts`: generate a source map for the minified run (esbuild `transform` of typescript.js with `minify` and `sourcemap: 'external'` written next to it) and analyse it; print the number of findings that are certain only because of the output rule (R20) and the resulting minimums; keep the 60 s limit and the `FORBIDDEN` false-positive check; record results for the PR description (quickstart Scenario 12)
+- [ ] T102 [P] Update `README.md`: Status table (ship-aware done), a "Analyse your build" section (`--kind output`, source maps, dependency names, `Unmapped`, polyfills and `--include-polyfilled`), the glossary rows for **Polyfilled**, **Origin** and **Unmapped**, and the GitHub Action `kind: output` + `build-command` example
+- [ ] T103 [P] Update `contracts/github-action.md` and `action.yml` only if needed so `kind: output` passes no extra flags (maps are automatic); add a note that unmapped files never fail the action
+- [ ] T104 Bump `version` in `package.json` to `0.2.0`; run `pnpm typecheck`, `pnpm test`, `pnpm build`, every quickstart scenario 1–12 and `pnpm bench`; fix any deviation before release
+
+---
+
+## Milestone 3 dependencies & execution order
+
+- **Phase 6** first: T070 → T074; T075 → T077; T076 ∥ T072, T073.
+- **Phase 7** after Phase 6: tests T078–T082 in parallel; T083 ∥ T084 → T085 → T086, T087, T088.
+- **Phase 8** after T085 (it needs mapped sources and the walk changes of T086): tests T089–T094 in
+  parallel; T095 → T096 → T097 → T098 → T099 → T100.
+- **Phase 9** after Phases 7 and 8.
+- `src/analysis/walk.ts` is touched by T086 and T097, and `src/analysis/analyze.ts` by T077, T085, T087
+  and T098: do those sequentially.
+
+## Milestone 3 parallel examples
+
+```text
+Phase 6:  T072 fixture sources · T073 fixture packages · T076 schemas
+Phase 7:  T078 sourcemaps.test · T079 origin.test · T080 builtins-output.test · T081 analyze-ship.test · T082 cli-analyze-output.test
+          then T083 sourcemaps.ts ∥ T084 origin.ts
+Phase 8:  T089 build-polyfills.test · T090 polyfills.test · T091 install-patterns.test · T092 minimums · T093 analyze-ship · T094 compare
+Phase 9:  T102 README ∥ T103 action docs
+```
+
+## Milestone 3 implementation strategy
+
+1. Phase 6 → nothing changes for users; schema 1.1.0 is in place.
+2. Phase 7 → **first useful increment**: `--kind output` maps locations and names dependencies, and minified
+   dependency code moves the minimums. Validate with Scenarios 8, 9, 11 and the benchmark before going on.
+3. Phase 8 → polyfills stop inflating the minimums (Scenario 10).
+4. Phase 9 → docs, benchmark, release `0.2.0`.
