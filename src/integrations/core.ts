@@ -1,1 +1,148 @@
-export {};
+import path from 'node:path';
+import { globToRegExp } from '../analysis/files.js';
+import type { OutputUnit } from '../analysis/units.js';
+import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
+import type { BuildInfo, BuildTool, Config, ExcludedOutput } from '../model/types.js';
+
+/** Files to write after a build, relative to the project root (FR-007). */
+export interface ReportFiles {
+  json?: string;
+  text?: string;
+  markdown?: string;
+}
+
+/**
+ * Options of every build integration (spec 002, data-model IntegrationOptions): the configuration file's
+ * fields, which override the file field by field, plus integration options.
+ */
+export interface IntegrationOptions extends Config {
+  /** Path to a configuration file; `false` = don't look one up. Default: looked up in the project root. */
+  config?: string | false;
+  /** What is printed after a production build. Default `'full'`. */
+  summary?: 'full' | 'line' | false;
+  report?: ReportFiles;
+  /** Fail the build when the minimums exceed the targets; a string is a browserslist query. Default false. */
+  check?: boolean | string;
+  /** Write or check the package's compatibility manifest after the build (library builds). Default false. */
+  manifest?: 'write' | 'check' | false;
+  /** Development warnings. Default false. */
+  dev?: boolean;
+  /** Globs over output paths (root-relative); only matching outputs are analysed. */
+  include?: string[];
+  /** Globs over output paths (root-relative) to leave out. */
+  exclude?: string[];
+  /** `false` makes the integration a no-op (also `BROWSER_REQUIREMENTS=off`). Default true. */
+  enabled?: boolean;
+}
+
+/** Integration options after validation and merging with the configuration file. */
+export interface ResolvedOptions {
+  config: Config;
+  /** Directory configuration-relative globs (suppression `files`) resolve from. */
+  configDir: string;
+  summary: 'full' | 'line' | false;
+  report: ReportFiles;
+  check: boolean | string;
+  manifest: 'write' | 'check' | false;
+  dev: boolean;
+  include: string[];
+  exclude: string[];
+}
+
+const CONFIG_KEYS = ['browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies'] as const;
+const INTEGRATION_KEYS = new Set(['config', 'summary', 'report', 'check', 'manifest', 'dev', 'include', 'exclude', 'enabled']);
+const REPORT_KEYS = new Set(['json', 'text', 'markdown']);
+const SOURCE = 'browser-requirements integration options';
+
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const fail = (message: string): never => {
+  throw new ConfigError(`${SOURCE}: ${message}`);
+};
+
+/** `false` when the integration is turned off by option or environment (FR-010). */
+export function isEnabled(options: Pick<IntegrationOptions, 'enabled'> = {}): boolean {
+  return options.enabled !== false && process.env.BROWSER_REQUIREMENTS?.toLowerCase() !== 'off';
+}
+
+/** Validates options and merges them with the configuration file (FR-004, research R12). Throws ConfigError. */
+export function resolveOptions(options: IntegrationOptions = {}, root: string): ResolvedOptions {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) fail('must be an object');
+  const raw = options as Record<string, unknown>;
+  const inline: Record<string, unknown> = {};
+  for (const key of Object.keys(raw)) {
+    if ((CONFIG_KEYS as readonly string[]).includes(key)) inline[key] = raw[key];
+    else if (!INTEGRATION_KEYS.has(key)) fail(`unknown key "${key}"`);
+  }
+
+  const { config: integration, summary, report, check, manifest, dev, include, exclude, enabled } = options;
+  if (integration !== undefined && integration !== false && typeof integration !== 'string') fail('"config" must be a file path or false');
+  if (summary !== undefined && summary !== false && summary !== 'full' && summary !== 'line') fail('"summary" must be "full", "line" or false');
+  if (check !== undefined && typeof check !== 'boolean' && typeof check !== 'string') fail('"check" must be true, false or a browserslist query');
+  if (manifest !== undefined && manifest !== false && manifest !== 'write' && manifest !== 'check') fail('"manifest" must be "write", "check" or false');
+  if (dev !== undefined && typeof dev !== 'boolean') fail('"dev" must be true or false');
+  if (enabled !== undefined && typeof enabled !== 'boolean') fail('"enabled" must be true or false');
+  if (include !== undefined && !isStringArray(include)) fail('"include" must be an array of globs');
+  if (exclude !== undefined && !isStringArray(exclude)) fail('"exclude" must be an array of globs');
+  if (report !== undefined) {
+    if (typeof report !== 'object' || report === null || Array.isArray(report)) fail('"report" must be an object');
+    for (const [key, value] of Object.entries(report)) {
+      if (!REPORT_KEYS.has(key)) fail(`"report" has an unknown key "${key}" (json, text or markdown)`);
+      if (typeof value !== 'string' || value === '') fail(`"report.${key}" must be a file path`);
+    }
+  }
+
+  const file = integration === false ? undefined : typeof integration === 'string' ? path.resolve(root, integration) : findConfig(root, ['.']);
+  const fromFile = file ? loadConfig(file) : {};
+  const fromOptions = validateConfig(inline, SOURCE);
+  return {
+    config: { ...fromFile, ...fromOptions },
+    configDir: file ? path.dirname(file) : root,
+    summary: summary ?? 'full',
+    report: { ...report },
+    check: check ?? false,
+    manifest: manifest ?? false,
+    dev: dev ?? false,
+    include: include ?? [],
+    exclude: exclude ?? [],
+  };
+}
+
+/** The outputs one integration instance collects during one build run (data-model BuildRun). */
+export class BuildRun {
+  readonly units: OutputUnit[] = [];
+  readonly excluded: ExcludedOutput[] = [];
+  /** Absolute paths of map files the integration caused on disk, removed after the analysis (research R4). */
+  readonly addedMaps: string[] = [];
+  environment?: string;
+  private readonly includeRes: RegExp[];
+  private readonly excludeRes: RegExp[];
+
+  constructor(
+    readonly tool: BuildTool,
+    readonly root: string,
+    readonly options: ResolvedOptions,
+  ) {
+    this.includeRes = options.include.map(globToRegExp);
+    this.excludeRes = options.exclude.map(globToRegExp);
+  }
+
+  /** Adds an emitted JavaScript file, unless include/exclude leave it out. */
+  addUnit(unit: OutputUnit): void {
+    const wanted = (this.includeRes.length === 0 || this.includeRes.some((re) => re.test(unit.file))) && !this.excludeRes.some((re) => re.test(unit.file));
+    if (wanted) this.units.push(unit);
+    else this.exclude(unit.file, 'excluded-by-option');
+  }
+
+  exclude(file: string, reason: ExcludedOutput['reason']): void {
+    this.excluded.push({ file, reason });
+  }
+
+  /** `analyzed.build` for the report. */
+  build(): BuildInfo {
+    const excluded = [...this.excluded].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+    return { tool: this.tool, ...(this.environment ? { environment: this.environment } : {}), excluded };
+  }
+}
+
+/** Root-relative POSIX path of an absolute output path. */
+export const relativeOutput = (root: string, absolute: string) => path.relative(root, absolute).split(path.sep).join('/');

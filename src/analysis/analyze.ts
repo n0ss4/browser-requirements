@@ -28,6 +28,8 @@ export interface AnalyzeOptions {
   ignore?: string[];
   /** Configuration object or path to browser-requirements.config.json. Default: looked up (findConfig). */
   config?: Config | string;
+  /** With a configuration object: the directory its relative globs (suppression `files`) resolve from. Default: root. */
+  configDir?: string;
   /** Count features covered by a recognized polyfill (FR-013). Default: config, else false. */
   includePolyfilled?: boolean;
   /** Merge compatibility manifests published by dependencies (FR-015). Default: config, else true. */
@@ -95,7 +97,7 @@ interface Settings {
 }
 
 function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: string, paths: readonly string[]): Settings {
-  const { config, configDir } = resolveConfig(options.config, root, paths);
+  const { config, configDir } = resolveConfig(options.config, root, paths, options.configDir);
   const browsers = options.browsers ?? config.browsers ?? [...DEFAULT_BROWSERS];
   const includePolyfilled = options.includePolyfilled ?? config.includePolyfilled ?? false;
   const inheritDevDependencies = options.inheritDevDependencies ?? config.inheritDevDependencies ?? false;
@@ -278,8 +280,8 @@ function applyOriginalInlineSuppressions(findings: Finding[], map: LoadedMap): v
   }
 }
 
-function resolveConfig(option: AnalyzeOptions['config'], root: string, paths: readonly string[]): { config: Config; configDir: string } {
-  if (option !== undefined && typeof option !== 'string') return { config: validateConfig(option), configDir: root };
+function resolveConfig(option: AnalyzeOptions['config'], root: string, paths: readonly string[], dir?: string): { config: Config; configDir: string } {
+  if (option !== undefined && typeof option !== 'string') return { config: validateConfig(option), configDir: dir ? path.resolve(dir) : root };
   const file = typeof option === 'string' ? path.resolve(option) : findConfig(root, paths);
   return file ? { config: loadConfig(file), configDir: path.dirname(file) } : { config: {}, configDir: root };
 }
