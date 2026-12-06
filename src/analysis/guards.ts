@@ -1,5 +1,12 @@
 import { type AstNode, memberName, unwrap } from './ast.js';
 
+/** A string literal's value, also for template literals without expressions (`` `function` ``, as minifiers write). */
+function stringValue(node: AstNode | null | undefined): string | null {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+  if (node?.type === 'TemplateLiteral' && node.expressions?.length === 0 && node.quasis?.length === 1) return node.quasis[0].value?.cooked ?? null;
+  return null;
+}
+
 /**
  * Names checked by a feature-detection test (research R6). A finding is guarded when it is
  * evaluated inside the truthy branch of a test that checks the same member or global name.
@@ -18,11 +25,11 @@ export function guardedNames(test: AstNode): string[] {
       return [node.left.value];
     }
     const typeofSide = [node.left, node.right].find((s: AstNode) => s?.type === 'UnaryExpression' && s.operator === 'typeof');
-    const literalSide = [node.left, node.right].find((s: AstNode) => s?.type === 'Literal' && typeof s.value === 'string');
+    const literalSide = [node.left, node.right].find((s: AstNode) => stringValue(s) !== null);
     if (typeofSide && literalSide) {
       const negative = node.operator === '!==' || node.operator === '!=';
       const positive = node.operator === '===' || node.operator === '==';
-      const value = literalSide.value as string;
+      const value = stringValue(literalSide)!;
       if ((negative && value === 'undefined') || (positive && ['function', 'object', 'symbol'].includes(value))) {
         return checkedName(typeofSide.argument);
       }
@@ -61,9 +68,9 @@ export function absentNames(test: AstNode): string[] {
   const positive = node.operator === '===' || node.operator === '==';
   const negative = node.operator === '!==' || node.operator === '!=';
   const typeofSide = [node.left, node.right].find((side: AstNode) => side?.type === 'UnaryExpression' && side.operator === 'typeof');
-  const literalSide = [node.left, node.right].find((side: AstNode) => side?.type === 'Literal' && typeof side.value === 'string');
+  const literalSide = [node.left, node.right].find((side: AstNode) => stringValue(side) !== null);
   if (typeofSide && literalSide) {
-    const value = literalSide.value as string;
+    const value = stringValue(literalSide)!;
     if ((positive && value === 'undefined') || (negative && ['function', 'object', 'symbol'].includes(value))) return checkedName(typeofSide.argument);
     return [];
   }
@@ -76,9 +83,21 @@ export function absentNames(test: AstNode): string[] {
 const EXITS = new Set(['ReturnStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement']);
 
 /** `if (test) <exit>` with no else: the statements after it in the same block run only when `test` is false. */
-export function earlyExitNames(statement: AstNode): string[] {
-  if (statement.type !== 'IfStatement' || statement.alternate) return [];
+export function isEarlyExit(statement: AstNode): boolean {
+  if (statement.type !== 'IfStatement' || statement.alternate) return false;
   const body = statement.consequent;
   const last = body?.type === 'BlockStatement' ? body.body?.[body.body.length - 1] : body;
-  return last && EXITS.has(last.type) ? absentNames(statement.test) : [];
+  return Boolean(last && EXITS.has(last.type));
+}
+
+/** Identifiers a test requires to be truthy (`ok`, `ok && x`), or falsy for `absent` (`!ok`, `!ok || x`). */
+export function testedIdentifiers(test: AstNode, absent: boolean): AstNode[] {
+  const node = unwrap(test);
+  if (absent) {
+    if (node.type === 'LogicalExpression' && node.operator === '||') return [...testedIdentifiers(node.left, true), ...testedIdentifiers(node.right, true)];
+    if (node.type === 'UnaryExpression' && node.operator === '!') return testedIdentifiers(node.argument, false);
+    return [];
+  }
+  if (node.type === 'LogicalExpression' && node.operator === '&&') return [...testedIdentifiers(node.left, false), ...testedIdentifiers(node.right, false)];
+  return node.type === 'Identifier' ? [node] : [];
 }

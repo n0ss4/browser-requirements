@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { FIXTURES, scan, scanFixture } from '../helpers.js';
 
-const GUARDED_FEATURES = new Set(['javascript.builtins.Object.groupBy', 'api.structuredClone', 'javascript.builtins.Error.stackTraceLimit']);
+const GUARDED_FEATURES = new Set(['javascript.builtins.Object.groupBy', 'api.structuredClone', 'javascript.builtins.Error.stackTraceLimit', 'api.Navigator.connection', 'javascript.builtins.Array.toSorted']);
 const files = fs.readdirSync(path.join(FIXTURES, 'guarded')).filter((f) => f !== 'not-guarded.js');
 
 describe('guard detection (research R6, Clarification Q2)', () => {
@@ -38,5 +38,30 @@ describe('guard detection (research R6, Clarification Q2)', () => {
     // The last finding is the use outside the function; the check itself may be reported too.
     expect(findings.at(-1)?.location.column).toBeGreaterThan(40);
     expect(findings.at(-1)?.guarded).toBe(false);
+  });
+
+  it('does not guard through a flag, a function or a read when the evidence is missing', () => {
+    // The call `Object.groupBy(`, not the check: compare on the column of the call.
+    const groupBy = (code: string) => scan(code).find((f) => f.feature === 'javascript.builtins.Object.groupBy' && f.location.column === code.indexOf('Object.groupBy(') + 1)?.guarded;
+    // A flag on another member; a flag that can be reassigned.
+    expect(groupBy("const ok = typeof Object.fromEntries === 'function'; if (ok) Object.groupBy([], String);")).toBe(false);
+    expect(groupBy("let ok = typeof Object.groupBy === 'function'; ok = true; if (ok) Object.groupBy([], String);")).toBe(false);
+    // A function also referenced without the check, or exported (other modules may call it).
+    expect(groupBy("function g(l) { return Object.groupBy(l, String); } const ok = typeof Object.groupBy === 'function'; export const a = ok ? g : null; export const b = g;")).toBe(false);
+    expect(groupBy("export function g(l) { return Object.groupBy(l, String); } export const a = typeof Object.groupBy === 'function' ? g : null;")).toBe(false);
+    // A function never referenced.
+    expect(groupBy("function g(l) { return Object.groupBy(l, String); }")).toBe(false);
+    const connection = (code: string) => scan(code).find((f) => f.feature === 'api.Navigator.connection')?.guarded;
+    // The variable is not tested by the next statement, or the value is called.
+    expect(connection("function f() { const c = navigator.connection; console.log(c); if (!c) return; }")).toBe(false);
+    expect(connection("function f() { const c = navigator.connection; c.addEventListener('change', f); }")).toBe(false);
+    expect(connection("const c = navigator.connection; if (c) c.saveData; export const d = c.downlink;")).toBe(false);
+    expect(connection("export const c = navigator.connection; if (c) c.saveData;")).toBe(false);
+  });
+
+  it('does not let a check cover a member of the same feature that shipped later', () => {
+    // fetch() and Response.json() (static) are both in web-features' "fetch", years apart.
+    const findings = scan("if (window.fetch) Response.json({});").filter((f) => f.feature === 'api.Response.json_static');
+    expect(findings.map((f) => f.guarded)).toEqual([false]);
   });
 });

@@ -12,6 +12,17 @@ const byIdIndex = new Map<FeatureId, Feature>();
 const staticIndex = new Map<string, Feature>();
 const instanceIndex = new Map<string, Feature[]>();
 const globalIndex = new Map<string, Feature>();
+/** Name a guard checks (`member`, or the global's name) → companion keys of the features with that name. */
+const companionIndex = new Map<string, string[]>();
+
+/**
+ * Features that ship together: the same web-features feature and the same support in every browser.
+ * A check on one of them covers the others (devalue checks `Uint8Array.fromBase64`, calls `toBase64`).
+ */
+export function companionKey(feature: Feature): string | null {
+  const group = feature.baseline.webFeatureId;
+  return group ? `${group}|${JSON.stringify(feature.support)}` : null;
+}
 
 for (const feature of generated.features) {
   byIdIndex.set(feature.id, feature);
@@ -25,6 +36,16 @@ for (const feature of generated.features) {
   } else if ((kind === 'builtin-global' || kind === 'web-api') && !member) {
     globalIndex.set(feature.name, feature);
   }
+  const key = companionKey(feature);
+  const name = member ?? (kind === 'builtin-global' || kind === 'web-api' ? feature.name : undefined);
+  if (key && name) companionIndex.set(name, [...new Set([...(companionIndex.get(name) ?? []), key])]);
+}
+
+/** Guard keys for a checked name: the name, plus the companion keys of the features it can name. */
+export function withCompanions(names: readonly string[]): string[] {
+  const keys = [...names];
+  for (const name of names) keys.push(...(companionIndex.get(name) ?? []));
+  return keys;
 }
 
 /** Dataset versions the generated data was built from (FR-006). */

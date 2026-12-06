@@ -8,7 +8,7 @@ import { captureLogs, cliReport, copyFixture, listFiles, readReport, withoutBuil
 
 type Tool = 'rollup' | 'rolldown';
 
-async function build(tool: Tool, dir: string, options: IntegrationOptions | false, output: { sourcemap?: boolean } = {}) {
+async function build(tool: Tool, dir: string, options: IntegrationOptions | false, output: { sourcemap?: boolean; sourcemapPathTransform?: (relative: string, mapPath: string) => string } = {}) {
   const plugins = options === false ? [] : [browserRequirements({ root: dir, ...options })];
   const input = path.join(dir, 'src/main.js');
   if (tool === 'rollup') {
@@ -34,6 +34,18 @@ let logs: Captured | undefined;
 afterEach(() => logs?.restore());
 
 describe.each(['rollup', 'rolldown'] as const)('%s integration (US1)', (tool) => {
+  it('maps through a sourcemapPathTransform that writes paths for another directory (Nuxt)', async () => {
+    const dir = copyFixture();
+    logs = captureLogs();
+    // Paths relative to a final directory two levels deeper than dist, as Nuxt writes them for .output/public.
+    const sourcemapPathTransform = (relative: string, mapPath: string) => path.relative(path.join(dir, 'deploy', 'public'), path.resolve(path.dirname(mapPath), relative));
+    await build(tool, dir, { report: { json: 'br.json' } }, { sourcemapPathTransform });
+    logs.restore();
+    const toSorted = readReport(path.join(dir, 'br.json')).findings.find((f) => f.feature === 'javascript.builtins.Array.toSorted');
+    expect(toSorted?.location).toMatchObject({ file: 'src/list/sort.js', line: 2 });
+    expect(listFiles(path.join(dir, 'dist'))).toEqual(['main.js']);
+  });
+
   it('ends the build with the minimums, mapped to original sources, without adding map files', async () => {
     const dir = copyFixture();
     logs = captureLogs();

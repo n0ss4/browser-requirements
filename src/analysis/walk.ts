@@ -1,4 +1,4 @@
-import { byId } from '../data/features.js';
+import { byId, companionKey, withCompanions } from '../data/features.js';
 import { SYNTAX_FEATURES } from '../data/syntax-map.js';
 import type { FeatureId, Finding, Location } from '../model/types.js';
 import { type AstNode, isNode, memberName, unwrap } from './ast.js';
@@ -6,7 +6,7 @@ import type { WalkContext } from './context.js';
 import { detectInstanceCall, recordReceiver } from './detectors/builtins.js';
 import { detectSyntax } from './detectors/syntax.js';
 import { detectGlobalIdentifier, detectGlobalMember } from './detectors/web-apis.js';
-import { absentNames, earlyExitNames, guardedNames } from './guards.js';
+import { absentNames, guardedNames, isEarlyExit, testedIdentifiers } from './guards.js';
 import { detectInstalls, specifierOf } from './installs.js';
 import { type ParseError, type ParsedFile, parseFile } from './parse.js';
 import { analyzeScopes } from './scope.js';
@@ -24,6 +24,9 @@ const COMPARISONS = new Set(['<', '>', '<=', '>=', '==', '===', '!=', '!==']);
 /** Reading a property only to compare it never throws when it is missing: that is detection (research R6, R7). */
 const isComparedRead = (node: AstNode, parent: AstNode | null) =>
   parent?.type === 'BinaryExpression' && COMPARISONS.has(parent.operator) && (parent.left === node || parent.right === node);
+
+/** `X.m?.y`: the read only feeds an optional chain, which stops when it is missing: detection too. */
+const isOptionalObject = (node: AstNode, parent: AstNode | null) => parent?.type === 'MemberExpression' && parent.optional === true && parent.object === node;
 
 export interface AnalyzeSourceOptions {
   /** `output` enables the build-output confidence rule (FR-005, research R20). Default `source`. */
@@ -55,7 +58,8 @@ export function analyzeSource(file: string, code: string, options: AnalyzeSource
   const parsed = parseFile(file, code);
   if (parsed.errors.length > 0) return { findings: [], installs: [], specifiers: [], errors: parsed.errors, parsed };
 
-  const { globals, declarationCounts } = analyzeScopes(parsed.program, file);
+  const { globals, declarationCounts, bindings, functions, reads } = analyzeScopes(parsed.program, file);
+  const pending: PendingFinding[] = [];
   const findings: Finding[] = [];
   const installs: Install[] = [];
   const specifiers: Specifier[] = [];
@@ -67,6 +71,12 @@ export function analyzeSource(file: string, code: string, options: AnalyzeSource
     declarationCounts,
     receivers: new Map(),
     guards: [],
+    bindings,
+    functions,
+    reads,
+    aliases: new Map(),
+    functionStack: [],
+    referenceGuards: new Map(),
     typeofDepth: 0,
     functionDepth: 0,
     findings,
@@ -78,21 +88,62 @@ export function analyzeSource(file: string, code: string, options: AnalyzeSource
     },
     report(feature, node, confidence, guardKey, name) {
       const location = at(node);
+      const keys = guardKey === null ? [] : [guardKey, companionKey(feature)].filter((k): k is string => k !== null);
+      const guarded = ctx.typeofDepth > 0 || keys.some((key) => ctx.guards.includes(key));
       findings.push({
         feature: feature.id,
         name: name ?? feature.name,
         location,
         confidence,
         origin: { type: 'project' },
-        guarded: ctx.typeofDepth > 0 || (guardKey !== null && ctx.guards.includes(guardKey)),
+        guarded,
         snippet: parsed.lineText(location.line).trim().slice(0, SNIPPET_MAX),
       });
+      if (!guarded && keys.length > 0 && ctx.functionStack.length > 0) pending.push({ finding: findings[findings.length - 1]!, keys, functions: [...ctx.functionStack] });
     },
   };
 
   visit(parsed.program as unknown as AstNode, null, ctx);
+  resolveGuardedFunctions(pending, ctx);
   return { findings, installs, specifiers, errors: [], parsed };
 }
+
+/** A use unguarded where it is written, maybe guarded where its function or variable is used. */
+interface PendingFinding {
+  finding: Finding;
+  keys: string[];
+  functions: number[];
+}
+
+const EMPTY_GUARDS: string[] = [];
+
+/**
+ * A function referenced only where a check for the feature holds (`ok ? useNative : fallback`) runs only
+ * there, so the uses inside it are guarded; a stored read (`const c = navigator.connection`) used only behind
+ * tests of the variable is detection. Needs every reference guarded, and at least one.
+ */
+function resolveGuardedFunctions(pending: PendingFinding[], ctx: WalkContext): void {
+  for (const { finding, keys, functions } of pending) {
+    finding.guarded = functions.some((fn) => {
+      const references = ctx.referenceGuards.get(fn) ?? [];
+      return references.length > 0 && references.every((guards) => keys.some((key) => guards.includes(key)));
+    });
+  }
+}
+
+/** Names a flag stands for, when a test reads it (`if (ok)`, `!ok`): the names of the check it holds. */
+function flagNames(ctx: WalkContext, test: AstNode, absent: boolean): string[] {
+  const names: string[] = [];
+  for (const identifier of testedIdentifiers(test, absent)) {
+    const declaration = ctx.bindings.get(identifier.start);
+    const aliased = declaration === undefined ? undefined : ctx.aliases.get(declaration);
+    if (aliased) names.push(...aliased);
+  }
+  return names;
+}
+
+const presentNames = (ctx: WalkContext, test: AstNode) => [...guardedNames(test), ...flagNames(ctx, test, false)];
+const missingNames = (ctx: WalkContext, test: AstNode) => [...absentNames(test), ...flagNames(ctx, test, true)];
 
 function isTypeOnly(node: AstNode): boolean {
   if (TYPE_ONLY.has(node.type) || node.declare === true) return true;
@@ -100,7 +151,8 @@ function isTypeOnly(node: AstNode): boolean {
   return (node.type === 'ImportDeclaration' && node.importKind === 'type') || (node.type === 'ExportNamedDeclaration' && node.exportKind === 'type');
 }
 
-function withGuards(ctx: WalkContext, names: string[], fn: () => void): void {
+function withGuards(ctx: WalkContext, checked: string[], fn: () => void): void {
+  const names = withCompanions(checked);
   ctx.guards.push(...names);
   try {
     fn();
@@ -128,7 +180,7 @@ function visitStatements(block: AstNode, ctx: WalkContext): void {
   try {
     for (const statement of statements) {
       visit(statement, block, ctx);
-      const names = earlyExitNames(statement);
+      const names = isEarlyExit(statement) ? withCompanions(missingNames(ctx, statement.test)) : [];
       ctx.guards.push(...names);
       pushed += names.length;
     }
@@ -169,16 +221,23 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
     }
     case 'IfStatement':
     case 'ConditionalExpression': {
-      const present = guardedNames(node.test);
+      const present = presentNames(ctx, node.test);
       // The test is a check either way: `if (!X.m) return;` reads X.m only to test for it.
-      withGuards(ctx, [...present, ...absentNames(node.test)], () => visit(node.test, node, ctx));
+      withGuards(ctx, [...present, ...missingNames(ctx, node.test)], () => visit(node.test, node, ctx));
       withGuards(ctx, present, () => visit(node.consequent, node, ctx));
       if (isNode(node.alternate)) visit(node.alternate, node, ctx);
       return;
     }
     case 'LogicalExpression': {
+      if (node.operator === '||') {
+        // `!c || c.m`: the right side runs only when the left is false, so what it tests absent is present.
+        const missing = missingNames(ctx, node.left);
+        withGuards(ctx, [...presentNames(ctx, node.left), ...missing], () => visit(node.left, node, ctx));
+        withGuards(ctx, missing, () => visit(node.right, node, ctx));
+        return;
+      }
       if (node.operator !== '&&') break;
-      withGuards(ctx, guardedNames(node.left), () => {
+      withGuards(ctx, presentNames(ctx, node.left), () => {
         visit(node.left, node, ctx);
         visit(node.right, node, ctx);
       });
@@ -193,22 +252,47 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
     }
     case 'CallExpression': {
       if (!node.optional) break;
-      withGuards(ctx, guardedNames(node.callee), () => visit(node.callee, node, ctx));
+      withGuards(ctx, presentNames(ctx, node.callee), () => visit(node.callee, node, ctx));
       for (const arg of node.arguments ?? []) if (isNode(arg)) visit(arg, node, ctx);
       return;
     }
-    case 'VariableDeclarator':
+    case 'VariableDeclarator': {
       recordReceiver(node, parent, ctx);
+      if (node.id?.type !== 'Identifier' || !isNode(node.init) || ctx.bindings.get(node.id.start) !== node.id.start) break;
+      const start = node.id.start as number;
+      const init = unwrap(node.init);
+      // A stored property read is harmless when every use of the variable is behind a test of it.
+      if ((FUNCTION_TYPES.has(init.type) && ctx.functions.has(start)) || ctx.reads.has(start)) {
+        const names = ctx.reads.has(start) ? guardedNames(init) : [];
+        if (names.length > 0) ctx.aliases.set(start, names);
+        ctx.functionStack.push(start);
+        try {
+          visit(node.init, node, ctx);
+        } finally {
+          ctx.functionStack.pop();
+        }
+        return;
+      }
+      const names = guardedNames(init);
+      if (names.length > 0 && init.type !== 'Identifier') ctx.aliases.set(start, names);
       break;
-    case 'Identifier':
+    }
+    case 'Identifier': {
       if (ctx.globals.has(node.start) && !isWriteOnly(node, parent)) detectGlobalIdentifier(node, ctx);
+      const declaration = ctx.bindings.get(node.start);
+      if (declaration !== undefined && declaration !== node.start && (ctx.functions.has(declaration) || ctx.reads.has(declaration))) {
+        const list = ctx.referenceGuards.get(declaration) ?? [];
+        list.push(ctx.guards.length > 0 ? [...ctx.guards] : EMPTY_GUARDS);
+        ctx.referenceGuards.set(declaration, list);
+      }
       return;
+    }
     case 'MemberExpression': {
       const object = unwrap(node.object);
       const property = memberName(node);
       const globalObject = object.type === 'Identifier' && ctx.globals.has(object.start);
       if (property && !isWriteOnly(node, parent)) {
-        if (globalObject && isComparedRead(node, parent)) {
+        if (globalObject && (isComparedRead(node, parent) || isOptionalObject(node, parent))) {
           ctx.typeofDepth++;
           detectGlobalMember(object.name, property, node, ctx);
           ctx.typeofDepth--;
@@ -223,9 +307,15 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
   }
 
   if (FUNCTION_TYPES.has(node.type)) {
+    const named = node.type === 'FunctionDeclaration' && node.id && ctx.functions.has(node.id.start);
+    if (named) ctx.functionStack.push(node.id.start);
     ctx.functionDepth++;
-    visitChildren(node, ctx);
-    ctx.functionDepth--;
+    try {
+      visitChildren(node, ctx);
+    } finally {
+      ctx.functionDepth--;
+      if (named) ctx.functionStack.pop();
+    }
     return;
   }
   visitChildren(node, ctx);

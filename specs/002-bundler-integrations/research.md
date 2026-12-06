@@ -94,6 +94,36 @@ before the rest is built on them.
   and then analyses; when a framework's `builder.buildApp` builds them, they are already built and nothing
   changes.
 
+- **Framework fixtures outcome (T039–T046)**: all six fixtures report Safari 16 limited by the app's
+  `toSorted`, with none of their server-only code. What they revealed, and what changed:
+  - **Nuxt 4.7** runs two plain `vite.build()` calls (client, then SSR) although it sets `config.builder`,
+    so "is this an app build" is now decided by a `buildApp` hook having run (a `pre` hook sets it), not by
+    `config.builder`. The client run ends after the client output; the SSR output then has no run to join,
+    so Nuxt reports list no `server-output` exclusions. Nuxt lowers Vite's log level to `warn`; the summary
+    then goes straight to stdout (never when `silent`). Nuxt points Vite's `root` at `app/`: report files and
+    locations are relative to the closest `package.json` above Vite's root. Its client build sets
+    `build.sourcemap: false` and writes map sources for `.output/public` through `sourcemapPathTransform`:
+    the Vite plugin now turns on `build.sourcemap: 'hidden'` in its `config` hook (transform plugins such as
+    Vue's only emit maps then; the maps are still removed), and the host wraps any
+    `sourcemapPathTransform` to recover each source's real path, keyed by map directory (Rolldown names the
+    map before the chunk hash is final).
+  - **SvelteKit 3** takes its config through `sveltekit({...})`; `svelte.config.js` is an error. Its adapters
+    fail on Node 25 in 3.5 (`styleText('grey')`), so the fixture builds without one.
+  - **Next.js 16.5** (Turbopack): sources are `turbopack:///[project]/…`, relative to Turbopack's root, so
+    they resolve from the closest ancestor where the file exists. `polyfillFiles` in `build-manifest.json`
+    are `<script nomodule>` core-js bundles that module browsers never run: excluded with reason
+    `nomodule-polyfill`. Next.js's own runtime still raises Safari to 16.4 (class static blocks).
+  - **Angular 22**: the documented post-build CLI step works as decided in R6.
+  - **Feature detection in framework runtimes** (spec 001's guard rule, R6 there, extended with fixtures in
+    `tests/fixtures/guarded/`): early exits (`if (!X.m) return;` guards the rest of the block); flags
+    (`const ok = typeof X.m === 'function'`, also `var` and template literals); functions referenced only
+    where a check holds (devalue's `native ? decode_native : …`); stored reads used only behind tests of the
+    variable (Vue's `const tt = … && window.trustedTypes`, Nuxt's `navigator.connection`, nostics'
+    `captureStackTrace?.()`); optional-chained reads (`navigator.connection?.saveData`); `!c || c.m`; and
+    companions: a check on one member covers members of the same web-features feature with identical
+    support (devalue checks `fromBase64`, calls `toBase64`). Bindings are resolved through scope analysis
+    (declared once, never reassigned, not exported).
+
 ## R6. Frameworks whose build cannot host a plugin (FR-016)
 
 - **Next.js**: its default bundler (Turbopack) accepts no webpack or Vite plugins. Next.js 16.5 has a

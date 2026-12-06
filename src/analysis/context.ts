@@ -10,6 +10,19 @@ export interface WalkContext {
   receivers: Map<string, string | null>;
   /** Names checked by enclosing feature-detection tests (research R6). */
   guards: string[];
+  /** See ScopeInfo: identifier start → declaration start, and the non-exported function bindings. */
+  bindings: Map<number, number>;
+  functions: Set<number>;
+  reads: Set<number>;
+  /** Flags: declaration start of a const holding a check (`const ok = typeof X.m === 'function'`) → names. */
+  aliases: Map<number, string[]>;
+  /**
+   * Bindings whose references decide whether the code being walked runs or matters: the named functions
+   * being walked, and a property read being stored (`const c = navigator.connection`). Outermost first.
+   */
+  functionStack: number[];
+  /** Guards in force at each reference to such a binding, by declaration start. */
+  referenceGuards: Map<number, string[][]>;
   /** > 0 while inside a `typeof` operand or a compared read: detection, never usage. */
   typeofDepth: number;
   functionDepth: number;
