@@ -2,14 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, it, expect } from 'vitest';
-import { build, run } from './cli.js';
+import { run } from './cli.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'br-compare-'));
 const base = path.join(tmp, 'base.json');
 const head = path.join(tmp, 'head.json');
 
 beforeAll(() => {
-  build();
   expect(run(['analyze', 'compare/base', '--format', 'json', '--output', base]).code).toBe(0);
   expect(run(['analyze', 'compare/head', '--format', 'json', '--output', head]).code).toBe(0);
 }, 120_000);

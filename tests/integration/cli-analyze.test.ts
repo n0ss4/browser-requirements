@@ -1,10 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { beforeAll, describe, it, expect } from 'vitest';
-import { build, ROOT, run } from './cli.js';
-
-beforeAll(build, 120_000);
+import { describe, it, expect } from 'vitest';
+import { ROOT, run } from './cli.js';
 
 describe('CLI analyze (contracts/cli.md)', () => {
   it('prints the minimum requirements as text and exits 0', () => {

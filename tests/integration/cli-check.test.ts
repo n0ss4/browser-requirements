@@ -1,10 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { beforeAll, describe, it, expect } from 'vitest';
-import { build, run } from './cli.js';
-
-beforeAll(build, 120_000);
+import { describe, it, expect } from 'vitest';
+import { run } from './cli.js';
 
 describe('CLI check (US2-4, US2-5, quickstart Scenario 5)', () => {
   it('exits 1 naming the feature, the target and the location', () => {
