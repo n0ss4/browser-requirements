@@ -70,9 +70,13 @@ run `specify init --here --integration claude`.
 
 1. Merge `develop` into `main`. [release-please](.github/workflows/release-please.yml) opens (or
    updates) a pull request `chore: release X.Y.Z` that sets the version and writes `CHANGELOG.md`.
-2. Merge the release pull request. release-please creates the tag `vX.Y.Z` and a **draft** GitHub
-   release with the changelog, and merges `main` back into `develop`.
-3. Review the draft and publish it. The [release workflow](.github/workflows/release.yml) runs the
-   checks, stages the version on npm with provenance (trusted publishing, no stored token) and moves
-   the `v0` tag used by the GitHub Action.
+2. Review the release pull request (the changelog is what the release will say) and merge it.
+   release-please creates the tag `vX.Y.Z` and a draft GitHub release with the changelog, and merges
+   `main` back into `develop`.
+3. The tag starts the [release workflow](.github/workflows/release.yml): it runs the checks, stages the
+   version on npm with provenance (trusted publishing, no stored token), publishes the draft release
+   and moves the `v0` tag used by the GitHub Action.
 4. Approve the staged version with 2FA on npmjs.com, which makes it public.
+
+To run the release workflow again for a tag that already exists, start it by hand with that tag
+(`gh workflow run release.yml -f tag=vX.Y.Z`).
