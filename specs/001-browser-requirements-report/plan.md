@@ -6,8 +6,10 @@
 
 **Scope of this plan**: Milestone 1 = User Story 1 (minimum browsers and why) and User Story 2 (changes
 per pull request, optional target check, suppressions), implemented in 0.1. Milestone 3 = User Story 3
-(analyze what ships) is planned in the [Milestone 3 iteration](#milestone-3-iteration-user-story-3) at the
-end of this file. US4–US5 get their own plan iterations.
+(analyze what ships), planned in the [Milestone 3 iteration](#milestone-3-iteration-user-story-3) and
+implemented in 0.2. Milestone 4 = User Story 4 (compatibility manifest), planned in the
+[Milestone 4 iteration](#milestone-4-iteration-user-story-4) at the end of this file. US5 gets its own plan
+iteration.
 
 ## Summary
 
@@ -72,7 +74,7 @@ benchmark, release ASTs after each file); no git or token handling in the CLI
 ```text
 specs/001-browser-requirements-report/
 ├── plan.md              # This file
-├── research.md          # Phase 0: decisions R1–R14 and spike results
+├── research.md          # Phase 0: decisions R1–R14 (M1), R15–R21 (M3), R22–R29 (M4)
 ├── data-model.md        # Phase 1: entities and rules
 ├── quickstart.md        # Phase 1: end-to-end validation scenarios
 ├── contracts/
@@ -81,7 +83,9 @@ specs/001-browser-requirements-report/
 │   ├── github-action.md
 │   ├── report.schema.json
 │   ├── comparison.schema.json
-│   └── config.schema.json
+│   ├── config.schema.json
+│   ├── manifest.schema.json   # M4
+│   └── manifest-spec.md       # M4: standalone manifest specification
 └── tasks.md             # Phase 2 (/speckit-tasks), not created here
 ```
 
@@ -253,4 +257,134 @@ tests/fixtures/ship/            # source, fixture dependency, committed dist/ bu
 6. Install-pattern recognition with look-alike fixtures → scenario 10 complete; `--include-polyfilled`.
 7. Text/Markdown output, inline suppressions from `sourcesContent`, compare warnings → scenarios 8–12,
    README update (Status table, `--kind output` section).
+
+---
+
+## Milestone 4 iteration (User Story 4)
+
+**Branch**: `docs/plan-compatibility-manifest` | **Date**: 2026-12-06 | **Input**: spec US4, FR-014,
+FR-015, FR-016, SC-007, [docs/VISION.md](../../docs/VISION.md) §1 | **Research**: R22–R29 |
+**Design**: [data-model.md](data-model.md) (Milestone 4 changes), [contracts/](contracts/) (new
+`manifest.schema.json` and `manifest-spec.md`), [quickstart.md](quickstart.md) scenarios 13–18
+
+### Summary
+
+Libraries publish their computed minimums in `package.json` under `browserRequirements`, the way
+`engines.node` works for Node; applications inherit them without re-analysing dependencies. A new
+`manifest` command generates the manifest from a report (`--write` updates `package.json`, `--check` fails
+a release when it is stale). `analyze`, `check` and the action walk the production dependency graph from the
+analysed package's `package.json`, validate each dependency's manifest and merge its minimums, attributed
+to the package and shown with the dataset it was computed with. In build output, a dependency that is
+actually bundled is measured by the analysis instead, and disagreements with its manifest are flagged. The
+manifest format is a standalone, versioned specification any tool can implement.
+
+### Decisions to confirm before `/speckit-tasks`
+
+The spec has no clarification session for US4; these choices are made in research and are the ones most
+worth a second look:
+
+1. **Location**: `package.json` → `browserRequirements` (visible in npm registry metadata), not a separate
+   file (R22).
+2. **Default graph**: `dependencies` + `optionalDependencies`, transitively; `devDependencies` only with
+   `--inherit-dev-dependencies` (R25). Front-end apps that keep bundled libraries in `devDependencies`
+   need the flag, or `--kind output`, which measures bundled code directly.
+3. **Inheritance on by default** in `analyze`, `check` and the action; `--no-inherit` to opt out (R25).
+4. **Published minimums are used as published**, never recomputed with the consumer's dataset; the
+   dataset difference is shown, not corrected (R26).
+5. **Bundled beats declared**: in `--kind output`, a dependency found in the source maps is measured by
+   the analysis and its manifest is only compared (R27).
+6. **Release flow**: `manifest --write` while preparing a release, `manifest --check` in
+   `prepublishOnly`; the tool never edits `package.json` during `npm publish` (R24).
+
+### Technical Context (changes from M3)
+
+**Primary Dependencies**: none added. Manifest validation is a small hand-written checker kept in step
+with `schemas/manifest-1.json` by a contract test (R29)
+
+**Storage**: N/A at runtime. Libraries store the manifest in their own `package.json`
+
+**Testing**: new `tests/fixtures/manifest/` with committed `node_modules` stand-ins (dependency, transitive,
+invalid, dev-only, missing); a bundled fixture built by the existing `pnpm fixtures:ship` script and
+committed; pnpm-style symlinked layouts created in a temp dir inside unit tests (junctions on Windows);
+contract tests for manifest 1.0.0, report 1.2.0, comparison and config; round-trip test
+`createManifest(analyze(lib))` ⇔ report
+
+**Performance Goals**: SC-004 unchanged; the dependency walk reads each `package.json` once (R29)
+
+**Constraints**: offline, reads only installed `package.json` files, never executes package code;
+deterministic (sorted packages, root-relative POSIX manifest paths); all schema changes additive (report
+1.2.0, manifest 1.0.0)
+
+**Scale/Scope**: typical apps resolve a few hundred to ~2,000 packages; a manifest is ≈1 KB for 9 browsers
+
+### Constitution Check (M4)
+
+| Principle | How the plan complies | Status |
+| --- | --- | --- |
+| I. Every verdict is explained | An inherited minimum names the package, its version, the manifest path, the manifest's limiting features and datasets; the manifest's `where` points at the published file that uses the feature | ✅ |
+| II. Analyze what ships | Manifests are generated preferably from build output (`analyzed` recorded); in output mode bundled dependencies are measured by the analysis, not their manifests (R27) | ✅ |
+| III. One trusted, versioned data source | Manifests are computed from BCD by a tool and record their dataset versions; the spec forbids hand-written minimums; consumers show dataset differences instead of mixing data silently | ✅ |
+| IV. Honest confidence | `couldRiseTo` and suppressions travel with the manifest; invalid manifests and dependencies without one are listed, never guessed; `inherited.status` explains an empty inheritance | ✅ |
+| V. Tool-first interfaces | `manifest` command, library functions, `inherit`/`inheritDevDependencies` in CLI, config and API; versioned schemas; exit codes unchanged in meaning (`manifest --check` uses 1 like `check`) | ✅ |
+| VI. Fixture-driven testing | Fixtures first for each graph case (transitive, dev-only, invalid, missing, symlinked), each disagreement direction and each comparison fallback; no network, no installs in tests | ✅ |
+| Constraints: offline, deterministic | Only local `package.json` reads; sorted output; manifest keys in schema order | ✅ |
+
+**Post-design re-check (after Phase 1)**: no violations; Complexity Tracking stays empty.
+
+### Source code changes
+
+```text
+src/
+├── analysis/
+│   ├── analyze.ts              # inherit/inheritDevDependencies options; read graph; packages seen in maps;
+│   │                           #   per-package minimums for disagreements; pass inherited to minimums
+│   ├── dependencies.ts         # NEW: consumer package.json lookup, Node-style resolution, graph walk,
+│   │                           #   manifest reading and classification (R25, R29)
+│   └── polyfills.ts            # expose the package names found in map sources (shared with R27)
+├── config/
+│   └── load.ts                 # inherit, inheritDevDependencies
+├── model/
+│   ├── types.ts                # Manifest, InheritedPackage, Inherited, BrowserMinimum.codeMinimum/
+│   │                           #   limitedByPackages, couldRiseTo.package, comparison inheritedCause
+│   ├── manifest.ts             # NEW: createManifest, manifestErrors, readManifest, manifestDiff (R23, R24)
+│   ├── minimums.ts             # merge inherited minimums (R26)
+│   ├── baseline.ts             # merge manifests' baseline
+│   ├── compare.ts              # inheritedCause; codeMinimum fallback and warnings (R28)
+│   └── targets.ts              # violations name packages
+├── output/
+│   ├── text.ts                 # Where column for packages, Inherited section, --details listing
+│   ├── markdown.ts             # package causes in the PR comment, warnings
+│   └── package-json.ts         # NEW: formatting-preserving writeManifest
+├── bin/cli.ts                  # manifest command; --no-inherit, --inherit-dev-dependencies
+└── index.ts                    # new exports, MANIFEST_SCHEMA_VERSION
+schemas/manifest-1.json         # NEW (copied from contracts/manifest.schema.json)
+schemas/report-1.json           # 1.2.0 additions
+schemas/comparison-1.json       # inheritedCause
+schemas/config-1.json           # inherit, inheritDevDependencies
+docs/manifest-spec.md           # NEW: standalone specification (from contracts/manifest-spec.md)
+docs/                           # cli, configuration, api, ci, reading-the-report: manifest sections
+scripts/build-ship-fixture.ts   # also builds tests/fixtures/manifest/bundled/dist
+scripts/bench.ts                # time the dependency walk
+tests/fixtures/manifest/        # lib, lib-stale, app (+ node_modules), bundled (+ node_modules, dist)
+```
+
+Existing integration tests run from the repository root on fixture paths; with R25 step 1 a fixture with
+its own `package.json` resolves that one (the `ship` fixture declares no dependencies: `read` with empty
+lists). Fixtures without one walk up to the repository's `package.json`; none of the tool's dependencies
+publishes a manifest, so they get `read`, no `packages`, and the same minimums. Tests that compare whole
+reports are updated for the new `inherited` section (task T124).
+
+### Milestone 4 delivery order
+
+1. Types, schemas (report 1.2.0, manifest 1.0.0, comparison, config) and contract tests; `inherited`
+   always `disabled` → all M1/M3 tests still pass.
+2. `model/manifest.ts`: `createManifest`, `manifestErrors`, `readManifest`, `manifestDiff` with unit tests
+   → scenario 13 via `--report`.
+3. `manifest` command with `--write` (`output/package-json.ts`) and `--check` → scenarios 13–14.
+4. `analysis/dependencies.ts` graph walk with fixtures (transitive, dev-only, invalid, missing, symlinked)
+   → `inherited` lists filled, minimums not merged yet.
+5. Merge in `minimums.ts`/`baseline.ts`, text and JSON output, target-check packages → scenario 15.
+6. Output-mode `used: analysis` and disagreements → scenario 16.
+7. `compare` causes and fallback, Markdown, action contract note, benchmark timing → scenarios 17–18;
+   docs (`docs/manifest-spec.md`, CLI, configuration, API, CI pages), README status table; release 0.3.0.
 

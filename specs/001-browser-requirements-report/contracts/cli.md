@@ -28,6 +28,8 @@ Computes the minimum browser requirements of the given files or directories (def
 | `--ignore <glob>` | — | Extra ignore globs (repeatable); `node_modules` and `.git` are always ignored in `source` mode |
 | `--details` | off | Text format only: show the next limiting features and all findings per browser |
 | `--include-polyfilled` | off (config `includePolyfilled`) | Count features covered by a recognized polyfill (M3, FR-013) |
+| `--no-inherit` | inherit on (config `inherit`) | Do not merge compatibility manifests published by dependencies (M4, FR-015) |
+| `--inherit-dev-dependencies` | off (config `inheritDevDependencies`) | Also follow the analysed package's `devDependencies` when inheriting (M4) |
 
 ### Build output (`--kind output`, Milestone 3)
 
@@ -59,6 +61,25 @@ Could rise to Safari 17.4 if 2 probable findings are confirmed (Object.groupBy?,
 Guarded: 1 · Suppressed: 0 · Skipped files: 0
 ```
 
+### Inherited manifests (Milestone 4)
+
+- Dependencies' manifests (`package.json` → `browserRequirements`) are read from the production
+  dependency graph of the analysed package: the nearest `package.json` at or above the analysed paths (research R25) and merged into the minimums (R26).
+- A minimum set by a dependency shows the package in the table:
+  `Safari  16  Array.prototype.toSorted  list-utils 2.0.0 (manifest, BCD 7.2.0)`; the BCD version is shown
+  only when it differs from the report's.
+- After the table:
+
+  ```text
+  Inherited: 2 manifests used, 1 measured in the bundle, 37 dependencies without a manifest
+    ⚠ late-dep 1.0.0: the bundled code needs Safari 15.4, its manifest says 15 (manifest ignored, analysis used)
+  Invalid manifests: bad-lib 0.1.0 (unsupported schemaVersion 2.0.0)
+  ```
+
+  Without installed dependencies: `Inherited: none (dependencies are declared but not installed)`.
+- `--details` lists every inherited package with its minimums, limiting features and datasets,
+  `analysis-lower` disagreements, and the names of dependencies without a manifest.
+
 ## `browser-requirements compare <base> <head>`
 
 Compares two JSON reports produced by `analyze --format json`.
@@ -73,6 +94,11 @@ Compares two JSON reports produced by `analyze --format json`.
 - Markdown starts with the hidden marker `<!-- browser-requirements:comparison -->` so integrations can
   find and update a previous comment.
 
+Inherited minimums (Milestone 4): rows explained by a dependency's manifest name the package and its
+version change (`list-utils 1.4.0 → 2.0.0 (manifest): Array.prototype.toSorted`). When the reports were made
+with different inheritance (e.g. base without `node_modules`), the code-only minimums are compared and a
+warning says so.
+
 ## `browser-requirements check [paths...]`
 
 Runs `analyze` and compares the minimums against browser targets (FR-009).
@@ -85,3 +111,27 @@ Runs `analyze` and compares the minimums against browser targets (FR-009).
 
 When the `defaults` query is used because nothing was declared, the output says so explicitly.
 Exit code 1 when any target is not met; violations list the feature, the target, and every location.
+A violation caused by an inherited manifest names the package, its version and the manifest's limiting
+features (M4).
+
+## `browser-requirements manifest [paths...]` (Milestone 4)
+
+Computes the compatibility manifest of the analysed package (FR-014, research R24). Inheritance is always
+off: a manifest describes the package's own code.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--write` | off | Set `browserRequirements` in the package's `package.json`: the nearest one at or above the analysed paths (research R25), indentation, key order and final newline kept |
+| `--check` | off | Exit 1 when `package.json` has no `browserRequirements` or it differs from the computed one; prints the differing browsers |
+| `--report <file>` | — | Build the manifest from a JSON report instead of analysing (paths and analyse options are then not allowed) |
+| `--output <file>` | stdout | Write the manifest JSON to a file (without `--write`/`--check`) |
+| plus `analyze` options except `--format`, `--details`, `--no-inherit` and `--inherit-dev-dependencies` | | |
+
+- `--write` and `--check` are mutually exclusive (exit 2). No `package.json` found with either: exit 2.
+- Comparison for `--check` ignores `generator.version` (a tool upgrade alone is not stale) and key order;
+  everything else must be equal.
+- Output is deterministic: keys in schema order, browsers in report order, `where` and `suppressions`
+  sorted by feature id.
+
+Exit codes: 0 success / up to date, 1 `--check` found the manifest stale or missing, 2 usage or
+configuration error, 3 internal error.

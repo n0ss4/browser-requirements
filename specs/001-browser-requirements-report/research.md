@@ -305,3 +305,197 @@ Spike results:
   directory for the run. Polyfill detection from map `sources` is a string scan, independent of decoding.
 - **Rationale**: SC-004 (10 MB output < 60 s); typical maps are 3–5× the output size and decode in well
   under a second with trace-mapping.
+
+---
+
+# Milestone 4: User Story 4 (compatibility manifest)
+
+**Date**: 2026-12-06. The spec has no clarification session for US4; the decisions below settle the open
+questions (where the manifest lives, what it contains, which dependencies are read, what happens when a
+dependency is both bundled and declared) and are listed in [plan.md](plan.md) for review before
+`/speckit-tasks`. They build on R14 (the `package.json` key `browserRequirements` was reserved for this),
+R18 (package names and versions) and [docs/VISION.md](../../docs/VISION.md) §1.
+
+## R22. Where the manifest lives
+
+- **Decision**: in the package's own `package.json`, under the key `browserRequirements`, next to
+  `engines`. No separate file.
+- **Rationale**:
+  - It is read in the same place as `engines.node`, the convention the spec wants to mirror.
+  - The npm registry copies every `package.json` field into the package metadata (packument), so
+    registries and package sites can show "Runs on Safari 16+" **without downloading the tarball**, and
+    `npm view <pkg> browserRequirements` works today. A separate file would only be reachable inside the
+    tarball.
+  - Consumers already read each dependency's `package.json` for the version (R18); no extra file I/O.
+- **Alternatives considered**: a `browser-requirements.json` file listed in `files` (invisible to the
+  registry metadata, one more file per package); a field pointing to a file (two reads, and a broken
+  pointer becomes a new failure mode).
+
+## R23. What the manifest contains
+
+- **Decision**: a small, versioned object (shape fixed by
+  [contracts/manifest.schema.json](contracts/manifest.schema.json), normative text in
+  [contracts/manifest-spec.md](contracts/manifest-spec.md)):
+  - `schemaVersion` (`"1.0.0"`), `generator` (`{ name, version }`), `analyzed` (`source` | `output`);
+  - `datasets`: the BCD and web-features versions the minimums were computed with (acceptance scenario
+    US4-1 and US4-3);
+  - `browsers`: a map BCD browser id → `{ minimum, limitedBy, partialSince?, couldRiseTo? }`, with the
+    same `Support` values and ordering as the report (`null` = no requirement);
+  - `where`: for each limiting feature, one location `file:line:column` **in published files**: the
+    `generated` (build-output) position when the report mapped it, else the location itself, so a
+    consumer can find the code inside the installed package (Principle I);
+  - `baseline`: `{ status, year? }` as in the report;
+  - `suppressions`: `{ feature, reason }[]` the author applied, so consumers see what was excluded on
+    purpose (Principle IV).
+  Identifiers are BCD browser ids and feature keys only: the format invents no vocabulary, and CSS/HTML
+  keys (`css.*`, `html.*`) fit without a breaking change (FR-016).
+- **Not included**: every finding (the full report is the place for that), probable findings beyond
+  `couldRiseTo`, polyfills the library ships (a library that installs a global polyfill also covers the
+  app's own code; modelling that is a later extension, the manifest leaves room for it because consumers
+  MUST ignore unknown fields).
+- **Rationale**: acceptance scenario US4-1 asks for per-browser minimums, limiting features and dataset
+  versions, and agreement with the report; everything else is explanation kept short enough to live in
+  `package.json` (≈1 KB for 9 browsers).
+
+## R24. Generating the manifest
+
+- **Decision**: a new `manifest` command (`browser-requirements manifest [paths...]`) with every `analyze`
+  option, plus:
+  - default: print the manifest JSON to stdout;
+  - `--write`: set `browserRequirements` in the package's `package.json` (found as in R25 step 1), keeping the file's indentation, key
+    order (an existing key is replaced in place, a new key is appended) and trailing newline;
+  - `--check`: exit 1 when the `browserRequirements` in `package.json` differs from the computed one
+    (stale or missing), for CI and `prepublishOnly`;
+  - `--report <file>`: build the manifest from an existing JSON report instead of analysing.
+  The manifest is a pure function of the report (`createManifest(report)`), so it agrees with the report by
+  construction (US4-1). Inheritance (R25) is **always off** while generating a manifest: a manifest
+  describes the package's own published code; its dependencies publish their own and the consumer reads
+  them all, so minimums are never counted twice through nesting.
+- **Recommended flow for library authors** (documented): analyse what ships
+  (`manifest dist --kind output --write`) when preparing a release, commit the change, and run
+  `manifest dist --kind output --check` in `prepublishOnly`. Writing `package.json` during `npm publish`
+  is avoided on purpose: whether npm re-reads a `package.json` modified by a lifecycle script for the
+  registry metadata differs between npm versions and other clients; `--check` makes the published value
+  reliable everywhere.
+- **Alternatives considered**: a `publish` command wrapping `npm publish` (VISION.md's working name;
+  couples the tool to one package manager); computing the manifest at install time in the consumer (that
+  is re-scanning, which the story exists to avoid).
+
+## R25. Which dependencies are inherited (FR-015)
+
+- **Decision**: inheritance is **on by default** in `analyze`, `check` and the action, and can be turned
+  off with `--no-inherit` / config `inherit: false`.
+  1. Start from the **package of the analysed code**: the nearest `package.json` at or above the deepest
+     directory common to the analysed paths (`analyze apps/web/dist` from a monorepo root finds
+     `apps/web/package.json`; `analyze src` finds the project's own). This mirrors how the config file is
+     looked up from the analysed path (R14) and keeps the analysis root (cwd) out of it, so running from a
+     repository root never picks up the wrong package.
+  2. Its `dependencies` and `optionalDependencies` are the runtime roots; `devDependencies` are added only
+     with `--inherit-dev-dependencies` / config `inheritDevDependencies: true` (many front-end apps keep
+     bundled libraries in `devDependencies`; including dev tools by default would raise minimums for code
+     that never ships). `peerDependencies` are not followed: the consumer declares and installs them
+     itself.
+  3. Each name is resolved like Node does: `node_modules/<name>/package.json` in the requiring package's
+     directory, then in each parent directory. The resolved directory's real path is used to resolve that
+     package's own `dependencies` and `optionalDependencies` (this follows pnpm's `.pnpm/…/node_modules`
+     layout and npm/yarn hoisting alike) and to visit each package once (cycles, duplicates).
+  4. A resolved package with a valid `browserRequirements` is **inherited**; one without it is listed in
+     `withoutManifest`; one whose manifest fails validation is listed in `invalid` with the reason and
+     contributes nothing (never guessed); a declared, non-optional dependency that does not resolve is
+     listed in `missing`.
+  5. Only `package.json` files are read: no lockfile, no network, no code execution (FR-019).
+- **Status**: the report records `inherited.status`: `read`, `disabled`, `no-package-json` (nothing to
+  start from), or `not-installed` (runtime dependencies are declared but none resolves, e.g. a fresh
+  checkout without `node_modules`).
+- **Rationale**: the production dependency graph is what an application can ship, and it is computable
+  from installed `package.json` files alone; the status makes an empty inheritance explainable instead of
+  silently looking like "no requirements".
+- **Alternatives considered**: every package under `node_modules` (includes dev tools and their
+  dependencies); lockfile parsing (three formats, see R18); only direct dependencies (a library's own
+  runtime dependencies ship too, and they publish their own manifests).
+
+## R26. Merging inherited minimums
+
+- **Decision**: per browser, the reported `minimum` is the maximum (same ordering as today:
+  `"not-supported"` > `"unknown"` > versions > `null`) of the minimum computed from the analysed code and
+  the `minimum` of every inherited manifest **used** (R27).
+  - `limitedBy` keeps listing features of the analysed code that equal the minimum; a new
+    `limitedByPackages` lists `{ package, version, features }` for each manifest whose minimum equals it
+    (`features` = the manifest's `limitedBy` for that browser). Ties keep both.
+  - A new `codeMinimum` keeps the minimum of the analysed code alone, so a comparison can fall back to it
+    (R28).
+  - `couldRiseTo` also considers manifests' `couldRiseTo`, attributed to the package.
+  - Baseline: the merged status is the weakest among the code and the used manifests; the year is the
+    latest.
+  - A browser absent from a manifest contributes nothing for that package (the manifest says nothing
+    about it); the package lists it in `missingBrowsers`. Treating it as `"unknown"` would make every
+    browser unknown as soon as one package publishes a shorter list.
+  - The manifest's stated minimums are used as published, never recomputed with the consumer's dataset:
+    the manifest is the published fact (like `engines`), and its `datasets` are shown next to it (US4-3).
+    When they differ from the report's datasets, the text output marks the package with the manifest's BCD
+    version.
+  - Target checks (FR-009) and the PR comparison count inherited minimums like findings; violations and
+    causes name the package.
+- **Rationale**: Principle I (every raised minimum names a feature **and** a package) without inventing
+  findings: a manifest has no location in the consumer's code, so turning it into fake findings would
+  break the Finding contract (location, snippet) and re-look up versions in a different dataset.
+
+## R27. A dependency that is both bundled and declared (US4-4)
+
+- **Decision**: in `--kind output`, a package whose code appears in the analysed output (its
+  `node_modules/<name>/` path occurs in the `sources` of a source map, the same scan R19 uses) is measured
+  by the **analysis**, and its manifest is **not** merged (`used: "analysis"`). Its manifest is still read
+  and compared: the per-browser minimum of that package's own counting findings (findings whose `origin`
+  is that package) against the manifest's minimum. Every browser where they differ is recorded in
+  `disagreements` with both values and a direction:
+  - `analysis-higher`: the bundled code needs more than the manifest says (stale or wrong manifest, or
+    the package was analysed with suppressions the consumer does not share): a warning in the text
+    output and the comparison;
+  - `analysis-lower`: expected when the bundler tree-shook the package; shown only in `--details` and the
+    JSON.
+  Packages in the dependency graph that do not appear in the output (externals, CDN scripts, code in an
+  unmapped file) keep `used: "manifest"`. In `--kind source`, `node_modules` is never analysed, so every
+  inherited package is `used: "manifest"`.
+- **Rationale**: Principle II (what ships is the truth) and acceptance scenario US4-4 ("states which
+  source was used and flags disagreements"). Comparing only by `origin.package` reuses R18 and needs no
+  new mapping.
+- **Alternatives considered**: always prefer the manifest (would hide what the bundle really contains);
+  merge both (double-counts, and a tree-shaken package would be raised back to the whole library's
+  minimum); flag only exact mismatches as warnings (tree-shaking makes `analysis-lower` routine noise).
+
+## R28. Comparisons and the GitHub Action
+
+- **Decision**:
+  - `compare` adds `inheritedCause` to rows whose direction is explained by manifests:
+    `{ package, version?, baseVersion?, minimum, features }` (a dependency upgrade that raises Safari names
+    the package, both versions and the manifest's limiting features).
+  - When the two reports have different `inherited.status` (typically base `not-installed` in a worktree
+    without `node_modules`, head `read`) or different `options.inheritDevDependencies`, `compare`
+    compares `codeMinimum` on both sides and adds a warning, instead of reporting every inherited minimum
+    as a raise.
+  - The action needs no new input: its `build-command` already runs in both trees, and the contract now
+    says it must install dependencies (`npm ci && npm run build`) for inheritance to apply to the base; the
+    warning above covers workflows that do not.
+- **Rationale**: SC-005 (zero comments for changes that raise nothing) would otherwise break on every PR of
+  a project whose base worktree has no `node_modules`.
+
+## R29. Validation, determinism and performance
+
+- **Decision**:
+  - Manifests are validated with the published schema (`schemas/manifest-1.json`) through a small
+    hand-written validator in `src/model/manifest.ts` (Ajv stays a devDependency; the schema is small and
+    the contract test checks validator and schema agree on the same fixtures). Accepted: `schemaVersion`
+    `1.x.y`; unknown properties are ignored (forward compatibility, manifest-spec "Extensibility"); a
+    different major is `invalid` with reason `unsupported schemaVersion`.
+  - `inherited.packages`, `withoutManifest`, `invalid` and `missing` are sorted by package name; package
+    paths are root-relative POSIX (`node_modules/lib-a/package.json`), the path where resolution first
+    found the package, never the real path or an absolute path.
+  - The graph walk reads each `package.json` once (cache by real path). Measured order of magnitude for a
+    typical app: a few hundred to ~2,000 small JSON files, well under a second; SC-004 is unaffected and
+    the benchmark records the time.
+- **Rationale**: no new runtime dependency for a ~60-line check; FR-019 determinism.
+
+## Report and schema versions
+
+Report schema `1.1.0` → `1.2.0`, comparison and config schemas gain optional fields (minor), new manifest
+schema `1.0.0`. All changes are additive (constitution V). Tool release `0.3.0`.
