@@ -25,6 +25,13 @@ describe('CLI check (US2-4, US2-5, quickstart Scenario 5)', () => {
     expect(stderr).toMatch(/reason/);
   });
 
+  it('exits 2 when a path does not exist, never reporting the targets as met', () => {
+    const { code, stdout, stderr } = run(['check', 'missing-folder', '--targets', 'safari >= 15']);
+    expect(code).toBe(2);
+    expect(stdout).toBe('');
+    expect(stderr).toContain('error: path not found: missing-folder');
+  });
+
   it('announces the browserslist defaults query when no targets are declared', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'br-check-'));
     fs.writeFileSync(path.join(dir, 'app.js'), 'export const x = 1;\n');

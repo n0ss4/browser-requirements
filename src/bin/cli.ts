@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import { analyze } from '../analysis/analyze.js';
+import { PathNotFoundError } from '../analysis/files.js';
 import { ConfigError, findConfig, loadConfig } from '../config/load.js';
 import { compare, reportErrors } from '../model/compare.js';
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
@@ -117,7 +118,7 @@ try {
 } catch (error) {
   if (error instanceof CommanderError) {
     process.exitCode = error.exitCode === 0 ? EXIT.ok : EXIT.usage;
-  } else if (error instanceof UsageError || error instanceof InvalidArgumentError || error instanceof ConfigError) {
+  } else if (error instanceof UsageError || error instanceof InvalidArgumentError || error instanceof ConfigError || error instanceof PathNotFoundError) {
     process.stderr.write(`error: ${error.message}\n`);
     process.exitCode = EXIT.usage;
   } else {

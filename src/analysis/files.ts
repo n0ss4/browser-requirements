@@ -36,6 +36,14 @@ export function globToRegExp(glob: string): RegExp {
 const isSupported = (file: string) =>
   !file.endsWith('.d.ts') && !file.endsWith('.d.mts') && !file.endsWith('.d.cts') && (SUPPORTED_EXTENSIONS as readonly string[]).includes(path.extname(file).toLowerCase());
 
+/** A path given to the analysis does not exist. */
+export class PathNotFoundError extends Error {
+  constructor(readonly path: string) {
+    super(`path not found: ${path}`);
+    this.name = 'PathNotFoundError';
+  }
+}
+
 /** Expands files and directories into sorted POSIX paths relative to the root. */
 export function discoverFiles(paths: readonly string[], options: DiscoverOptions): string[] {
   const ignore = (options.ignore ?? []).map(globToRegExp);
@@ -60,6 +68,10 @@ export function discoverFiles(paths: readonly string[], options: DiscoverOptions
     }
   };
 
-  for (const p of paths) walk(path.resolve(options.root, p));
+  for (const p of paths) {
+    const absolute = path.resolve(options.root, p);
+    if (!fs.existsSync(absolute)) throw new PathNotFoundError(p);
+    walk(absolute);
+  }
   return [...found].sort();
 }

@@ -38,6 +38,13 @@ describe('CLI analyze (contracts/cli.md)', () => {
     expect(run(['analyze', 'incident', '--nope']).code).toBe(2);
   });
 
+  it('exits 2 with a clear message when a path does not exist', () => {
+    const { code, stderr } = run(['analyze', 'incident', 'missing-folder']);
+    expect(code).toBe(2);
+    expect(stderr).toContain('error: path not found: missing-folder');
+    expect(stderr).not.toContain('internal error');
+  });
+
   it('shows details with --details', () => {
     const { stdout } = run(['analyze', 'probable', '--details']);
     expect(stdout).toMatch(/could rise to/i);

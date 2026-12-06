@@ -105,7 +105,7 @@ Targets: safari >= 15.4, firefox >= 115 (from --targets)
 | --- | --- |
 | `0` | Success. For `check`: every target met |
 | `1` | `check` only: at least one target not met |
-| `2` | Usage or configuration error: unknown option, invalid config, suppression without a reason, unreadable report |
+| `2` | Usage or configuration error: unknown option, a path that doesn't exist, invalid config, suppression without a reason, unreadable report |
 | `3` | Unexpected internal error (please [report it](https://github.com/n0ss4/browser-requirements/issues)) |
 
 Files that can't be parsed and build files without a source map never cause a non-zero exit. They are
