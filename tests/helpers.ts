@@ -21,7 +21,7 @@ export const ids = (findings: Finding[]) => [...new Set(findings.map((f) => f.fe
 /** The package.json example of manifest-spec.md §4 (a valid manifest under `browserRequirements`). */
 export function specExample(): { browserRequirements: unknown } {
   const spec = fs.readFileSync(path.join(import.meta.dirname, '..', 'specs', '001-browser-requirements-report', 'contracts', 'manifest-spec.md'), 'utf8');
-  const block = /## 4\. Fields[\s\S]*?```json\n([\s\S]*?)```/.exec(spec);
+  const block = /## 4\. Fields[\s\S]*?```json\r?\n([\s\S]*?)```/.exec(spec);
   if (!block) throw new Error('manifest-spec.md §4 has no JSON example');
   return JSON.parse(block[1]!);
 }
