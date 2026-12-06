@@ -1,0 +1,51 @@
+name: Update data
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Update datasets to latest
+        run: pnpm add --save-dev --save-exact @mdn/browser-compat-data@latest web-features@latest
+      # Fails on members that cannot be classified as static or instance: review them in the generator overrides.
+      - run: pnpm generate:data
+      - run: pnpm test
+      - name: Open a pull request when the data changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- src/data/generated/features.json; then
+            echo "Generated data unchanged."
+            exit 0
+          fi
+          versions=$(node -p "const d = require('./src/data/generated/features.json').datasets; 'BCD ' + d['browser-compat-data'] + ', web-features ' + d['web-features']")
+          branch="chore/update-data"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$branch"
+          git add package.json pnpm-lock.yaml src/data/generated/features.json
+          git commit -m "chore: update browser data ($versions)"
+          git push --force origin "$branch"
+          if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base main --head "$branch" --title "chore: update browser data ($versions)" \
+              --body "Regenerated \`src/data/generated/features.json\` with $versions. Tests passed in the update job. Close and reopen this pull request to run CI (pull requests opened with the workflow token do not trigger workflows)."
+          fi

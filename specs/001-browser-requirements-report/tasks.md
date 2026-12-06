@@ -175,10 +175,10 @@ suppressions with mandatory reasons, and ship the official GitHub Action.
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T066 [P] Add `.github/workflows/update-data.yml`: weekly schedule and manual dispatch; update `@mdn/browser-compat-data` and `web-features` to latest, run `pnpm generate:data` and `pnpm test`, open a pull request when `src/data/generated/features.json` changed
-- [ ] T067 [P] Rewrite the usage parts of `README.md`: real `analyze` / `compare` / `check` examples, configuration and suppression syntax, GitHub Action example; remove the "Current prototype" section; keep illustrative figures marked as such
-- [ ] T068 [P] Set package metadata in `package.json`: `version` `0.1.0`, `exports` (`.` → `dist/index.js` with types), `bin` unchanged, `engines` unchanged; verify `pnpm pack` contains only `dist`, `schemas`, `README.md`, `LICENSE`, `package.json`
-- [ ] T069 Run every scenario in `specs/001-browser-requirements-report/quickstart.md` and `pnpm bench`; record results (durations, peak heap) in the pull request description and fix any deviation before release
+- [X] T066 [P] Add `.github/workflows/update-data.yml`: weekly schedule and manual dispatch; update `@mdn/browser-compat-data` and `web-features` to latest, run `pnpm generate:data` and `pnpm test`, open a pull request when `src/data/generated/features.json` changed
+- [X] T067 [P] Rewrite the usage parts of `README.md`: real `analyze` / `compare` / `check` examples, configuration and suppression syntax, GitHub Action example; remove the "Current prototype" section; keep illustrative figures marked as such
+- [X] T068 [P] Set package metadata in `package.json`: `version` `0.1.0`, `exports` (`.` → `dist/index.js` with types), `bin` unchanged, `engines` unchanged; verify `pnpm pack` contains only `dist`, `schemas`, `README.md`, `LICENSE`, `package.json`
+- [X] T069 Run every scenario in `specs/001-browser-requirements-report/quickstart.md` and `pnpm bench`; record results (durations, peak heap) in the pull request description and fix any deviation before release
 
 ---
 

@@ -1,8 +1,17 @@
 {
   "name": "browser-requirements",
   "type": "module",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schemas/*": "./schemas/*",
+    "./package.json": "./package.json"
+  },
   "bin": {
     "browser-requirements": "./dist/bin/cli.js"
   },
@@ -14,7 +23,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "generate:data": "tsx scripts/generate-data.ts",
-    "bench": "tsx scripts/bench.ts"
+    "bench": "tsx scripts/bench.ts",
+    "prepack": "pnpm build"
   },
   "repository": {
     "type": "git",

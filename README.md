@@ -3,27 +3,25 @@
 **The minimum browser requirements of your web app, like the system requirements of a video game. And why.**
 
 ```text
-$ npx browser-requirements ./dist
+$ npx browser-requirements analyze src
 
-  Minimum browser requirements:
+Minimum browser requirements (source, 2 files, BCD 8.1.12)
 
-  Browser            Minimum   Limited by                     Where
-  ─────────────────  ────────  ─────────────────────────────  ───────────────────────
-  Chrome             110       Array.prototype.toSorted       src/list/sort.ts:42
-  Edge               110       Array.prototype.toSorted       src/list/sort.ts:42
-  Firefox            115       Array.prototype.toSorted       src/list/sort.ts:42
-  Safari             16        Array.prototype.toSorted       src/list/sort.ts:42
-  Safari on iOS      16        Array.prototype.toSorted       src/list/sort.ts:42
-  Samsung Internet   21        Array.prototype.toSorted       src/list/sort.ts:42
+Browser              Minimum  Limited by                Where
+Chrome               110      Array.prototype.toSorted  src/list/sort.ts:3:10
+Edge                 110      Array.prototype.toSorted  src/list/sort.ts:3:10
+Firefox              115      Array.prototype.toSorted  src/list/sort.ts:3:10
+Safari               16       Array.prototype.toSorted  src/list/sort.ts:3:10
+Safari on iOS        16       Array.prototype.toSorted  src/list/sort.ts:3:10
+Samsung Internet     21.0     Array.prototype.toSorted  src/list/sort.ts:3:10
+...
 
-  Baseline 2023 · covers 94.1% of global users (caniuse 2026-11)
-  Without toSorted → Safari 15.4 (Array.prototype.findLast), 96.3% coverage
+Baseline 2023 (widely available)
+Guarded: 2 · Suppressed: 0 · Skipped files: 0
 ```
 
-> ⚠️ **Status: being redesigned.** The output above is the target defined in
-> [`specs/001-browser-requirements-report`](specs/001-browser-requirements-report/spec.md). The current code
-> is an early prototype (see [Current prototype](#current-prototype)). Versions match MDN
-> data; coverage figures are illustrative.
+> **Status: 0.1, milestones 1 and 2.** JavaScript and TypeScript sources and unmapped build output.
+> Source maps, dependency attribution, the manifest and coverage figures come next (see [Roadmap](#roadmap)).
 
 ## Why this exists
 
@@ -56,24 +54,130 @@ This tool is complementary to linters: it tells you what targets to declare, and
 Detection is reused from existing open-source work wherever possible; the new parts are computing,
 explaining, diffing, and publishing the minimums.
 
-## What it will do
+## Usage
 
-1. **Compute your minimum browsers.** For every major browser: the minimum version, the
-   limiting feature, and every place it is used. Uncertain findings (is `x.at()` an array?) are
-   labeled *probable*, never hidden.
-2. **Report changes on pull requests.** Compare against the base branch and comment only when a
-   minimum moves, with the cause. Optionally fail when declared targets are exceeded.
-3. **Analyze what ships.** Scan build output with source maps: syntax your bundler already
-   lowered doesn't count; modern code from `node_modules` does, attributed to its package.
-   Polyfills and feature-detection guards are recognized.
-4. **Publish a compatibility manifest.** Libraries ship their computed minimums; apps merge them
-   without re-scanning. The format is specified separately so other tools can adopt it.
-5. **Show the cost and share it.** Percentage of users excluded (global or your own analytics),
-   *what-if* ("remove `Object.groupBy` and Safari drops to 15.4"), and exports as a browserslist,
-   Baseline label, or badge.
+Requires Node.js 22.12 or later.
 
-See [docs/VISION.md](docs/VISION.md) for the bigger ideas: the manifest as a standard, framework
-and bundler integrations, and a runtime "your browser is too old" guard.
+### Find your minimum browsers
+
+```bash
+npx browser-requirements analyze src             # text table
+npx browser-requirements analyze src --details   # also the next limiting features and every finding
+npx browser-requirements analyze dist --kind output --format json --output report.json
+```
+
+For each browser the report gives the oldest version that **fully** supports every feature used (data
+from MDN browser-compat-data), the feature that sets it, and every place it is used.
+
+- Calls whose receiver type cannot be known locally (`list.toSorted()` on a parameter) are *probable*:
+  they don't move the headline minimums but are shown as "could rise to Safari 16".
+- Feature checks are recognised and never raise minimums: `'groupBy' in Object`, `typeof x !== 'undefined'`,
+  `if (navigator.share)`, `x && x()`, `x?.()`.
+- Strings, comments, local functions with Web API names and TypeScript types never count.
+- Files that fail to parse are listed as skipped, never silently dropped.
+
+Browsers: Chrome, Edge, Firefox, Safari, Safari on iOS, Samsung Internet, Opera, Chrome and Firefox for
+Android. Change them with `--browsers chrome,safari` (BCD ids).
+
+### See what a change does
+
+```bash
+npx browser-requirements analyze src --format json --output base.json   # on the base branch
+npx browser-requirements analyze src --format json --output head.json   # on your branch
+npx browser-requirements compare base.json head.json --format markdown
+```
+
+```markdown
+| Browser | Before | After | Cause |
+| --- | --- | --- | --- |
+| Safari | 15.4 | ⬆️ **16** | `Array.prototype.toSorted` at `src/list/sort.ts:3` |
+```
+
+When no minimum changes, the output is empty, so it is safe to post as a comment only when there is
+something to say.
+
+### Fail when you exceed your targets
+
+```bash
+npx browser-requirements check src --targets "safari >= 15.4"
+```
+
+```text
+Targets: safari >= 15.4 (from --targets)
+✗ Safari 15.4: needs 16
+    Array.prototype.toSorted (Safari 16)
+      src/list/sort.ts:3:10  return copy.toSorted((a, b) => a.price - b.price);
+1 target not met
+```
+
+Targets come from `--targets`, then `targets` in the config file, then your project's browserslist
+config, then the browserslist `defaults` query (announced in the output). Exit codes: `0` met,
+`1` not met, `2` usage or configuration error, `3` internal error.
+
+### Configuration and suppressions
+
+`browser-requirements.config.json` in the analysed directory or the current directory:
+
+```json
+{
+  "$schema": "./node_modules/browser-requirements/schemas/config-1.json",
+  "browsers": ["chrome", "safari", "safari_ios", "firefox"],
+  "targets": "> 0.5%, not dead",
+  "ignore": ["**/*.test.ts"],
+  "suppressions": [
+    { "feature": "api.structuredClone", "files": ["src/legacy/**"], "reason": "polyfilled with core-js" }
+  ]
+}
+```
+
+Or inline, for the next line:
+
+```js
+// browser-requirements-ignore javascript.builtins.Array.toSorted -- polyfilled in src/polyfills.ts
+const sorted = items.toSorted();
+```
+
+A reason is required. Suppressed findings stay in the report with their reason and never count toward
+minimums. Feature ids are MDN browser-compat-data keys, shown in `--format json` output.
+
+### GitHub Action
+
+Comments on a pull request when it raises or lowers a minimum, updates the comment on new pushes, and
+deletes it when the change is reverted:
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  browser-requirements:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: n0ss4/browser-requirements@v0
+        with:
+          paths: src
+          targets: "> 0.5%, not dead"   # optional: also fail the job when targets are exceeded
+```
+
+Inputs: `paths`, `kind`, `build-command`, `targets`, `comment`, `github-token`. Outputs: `changed`,
+`report`, `comparison`. The CLI itself never touches git or tokens; other CI systems can run
+`analyze` twice and post `compare --format markdown` themselves.
+
+### Library
+
+```ts
+import { analyze, compare, checkTargets, formatReport } from 'browser-requirements';
+
+const report = await analyze({ paths: ['src'] });
+console.log(formatReport(report, 'text'));
+```
+
+Reports follow [`schemas/report-1.json`](schemas/report-1.json); comparisons
+[`schemas/comparison-1.json`](schemas/comparison-1.json). Output is deterministic and records the
+dataset versions used.
 
 ## Data sources
 
@@ -88,14 +192,18 @@ Every report records the dataset versions it used, so results are reproducible.
 
 ## Roadmap
 
-| Milestone | Scope | Spec |
+| Milestone | Scope | Status |
 | --- | --- | --- |
-| **M1: Minimum browsers** | Per-browser minimums with reasons on JS/TS (reusing existing detectors); JSON report | [001](specs/001-browser-requirements-report/spec.md) · US1 |
-| **M2: PR diff** | Compare revisions, PR comment when minimums change, optional target gate, suppressions | 001 · US2 |
-| **M3: Ship-aware** | Scan bundles, source maps, dependency attribution, polyfill and guard detection | 001 · US3 |
-| **M4: Manifest** | Standalone manifest spec; generate in libraries, merge in apps | 001 · US4 |
-| **M5: Impact & exports** | Coverage %, custom usage stats, what-if; browserslist, Baseline label, badge | 001 · US5 |
+| **M1: Minimum browsers** | Per-browser minimums with reasons on JS/TS; JSON report | ✅ 0.1 |
+| **M2: PR diff** | Compare revisions, PR comment when minimums change, target gate, suppressions | ✅ 0.1 |
+| **M3: Ship-aware** | Source maps, dependency attribution, polyfill detection | next |
+| **M4: Manifest** | Standalone manifest spec; generate in libraries, merge in apps | planned |
+| **M5: Impact & exports** | Coverage %, custom usage stats, what-if; browserslist, Baseline label, badge | planned |
 | Later | CSS and HTML features, bundler plugins, runtime guard | to be specified |
+
+The full specification is in [`specs/001-browser-requirements-report`](specs/001-browser-requirements-report/spec.md);
+see [docs/VISION.md](docs/VISION.md) for the manifest as a standard, framework and bundler integrations,
+and a runtime "your browser is too old" guard.
 
 ## Development
 
@@ -123,23 +231,14 @@ Setup:
 ```bash
 pnpm install
 pnpm test
-pnpm exec tsx src/bin/cli.ts --dir ./src   # run the prototype CLI
+pnpm build
+pnpm dev analyze src            # run the CLI from source
+pnpm generate:data             # regenerate src/data/generated/features.json from BCD + web-features
+pnpm bench                     # SC-004 benchmark (downloads typescript@5.9)
 ```
 
 Requires Node.js 22.12+ and pnpm. Type checking and builds use TypeScript 7 (the native Go compiler); tests run on Vitest. To refresh Spec Kit templates, install the
 [`specify` CLI](https://github.com/github/spec-kit) and run `specify init --here --integration claude`.
-
-## Current prototype
-
-The code in `src/` is the first prototype. It matches a fixed list of 15 features with regular
-expressions and checks each against your browserslist targets via caniuse-lite. It does not
-compute minimum versions, and its regex approach produces false positives (for example,
-`.includes(` on strings counts as `Array.prototype.includes`). M1 replaces it with AST-based
-analysis on MDN data.
-
-```bash
-npx tsx src/bin/cli.ts --dir ./src --features optional-chaining,nullish-coalescing --report json --output report.json
-```
 
 ## License
 
