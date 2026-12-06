@@ -1,102 +1,70 @@
 # browser-requirements
 
-**The minimum browser requirements of your web app, like the system requirements of a video game. And why.**
+**Find out which browsers your web app actually works in, and which line of code decides it.**
+
+Video games list *minimum system requirements*. Web apps have them too, but nobody writes them down.
+`browser-requirements` reads your JavaScript or TypeScript and tells you the **oldest version of each
+browser** that can run it, plus **the exact feature and line** responsible.
+
+## The problem, in one example
+
+You write this, and it works on your machine:
+
+```ts
+const cheapest = items.toSorted((a, b) => a.price - b.price)[0];
+```
+
+But `toSorted()` only exists since Safari 16. Anyone on an older iPhone gets a broken page, and you
+don't find out until someone complains. This tool finds it before you ship.
+
+## Quick start
+
+No install needed (Node.js 22.12 or later):
+
+```bash
+npx browser-requirements analyze src
+```
 
 ```text
-$ npx browser-requirements analyze src
-
 Minimum browser requirements (source, 2 files, BCD 8.1.12)
 
 Browser              Minimum  Limited by                Where
 Chrome               110      Array.prototype.toSorted  src/list/sort.ts:3:10
-Edge                 110      Array.prototype.toSorted  src/list/sort.ts:3:10
 Firefox              115      Array.prototype.toSorted  src/list/sort.ts:3:10
 Safari               16       Array.prototype.toSorted  src/list/sort.ts:3:10
 Safari on iOS        16       Array.prototype.toSorted  src/list/sort.ts:3:10
-Samsung Internet     21.0     Array.prototype.toSorted  src/list/sort.ts:3:10
 ...
 
 Baseline 2023 (widely available)
 Guarded: 2 · Suppressed: 0 · Skipped files: 0
 ```
 
-> **Status: 0.1, milestones 1 and 2.** JavaScript and TypeScript sources and unmapped build output.
-> Source maps, dependency attribution, the manifest and coverage figures come next (see [Roadmap](#roadmap)).
+**How to read it:** your app needs at least Safari 16, because of `toSorted` in `src/list/sort.ts`,
+line 3. Replace that call (or polyfill it) and the minimum drops to whatever the next feature needs.
+Add `--details` to see that next feature and every other finding.
 
-## Why this exists
+## What you can do with it
 
-Every web app has minimum browser requirements, but almost nobody knows what theirs are. One
-recent method, such as `array.toSorted()`, is enough to break an app on Safari 15 while it works
-fine on every developer machine.
-
-Existing tools check your code against browsers you have already declared. If that is what you
-need, use them:
-
-| You want to… | Use |
+| Goal | Command |
 | --- | --- |
-| Lint source against the browsers you declared | [eslint-plugin-compat](https://github.com/amilajack/eslint-plugin-compat), [eslint-plugin-baseline-js](https://github.com/3ru/eslint-plugin-baseline-js), [eslint-plugin-es-x](https://github.com/eslint-community/eslint-plugin-es-x) |
-| Check a bundle against the browsers you declared | [es-compat](https://github.com/robatwilliams/es-compat), [es-check](https://github.com/yowainwright/es-check) |
-| Know which Baseline year your project meets | web-features-based CLIs such as `baseline-check` or `baseline-guard` |
-| Know which ECMAScript version your code needs | [fast-brake](https://www.npmjs.com/package/fast-brake) |
-| Polyfill what your targets lack | Babel `preset-env` + core-js (`useBuiltIns: "usage"`) |
+| **Know** your minimum browsers and why | `analyze` |
+| **Catch** a pull request that raises them | `compare`, or the [GitHub Action](#4-get-a-comment-on-every-pull-request) |
+| **Block** code that breaks the browsers you support | `check` |
 
-What none of them gives you is the reverse view, explained and kept up to date:
-
-- **"What is the oldest version of each browser that can run this, and why?"** Not yes/no against
-  targets you had to guess, and not a single coarse label, but a version per browser with the feature
-  that sets it and the line where it is used.
-- **For what ships**, dependencies included, mapped back to source and blamed on the right package.
-- **As a diff on every pull request**: *"This PR raises minimum Safari from 15.4 to 16
-  (`toSorted` in `src/list/sort.ts:42`)."*
-- **As a fact libraries can publish**, so apps inherit their requirements: `engines.node`, but for browsers.
-
-This tool is complementary to linters: it tells you what targets to declare, and they enforce them.
-Detection is reused from existing open-source work wherever possible; the new parts are computing,
-explaining, diffing, and publishing the minimums.
-
-## Usage
-
-Requires Node.js 22.12 or later.
-
-### Find your minimum browsers
+### 1. Find your minimum browsers
 
 ```bash
-npx browser-requirements analyze src             # text table
-npx browser-requirements analyze src --details   # also the next limiting features and every finding
-npx browser-requirements analyze dist --kind output --format json --output report.json
+npx browser-requirements analyze src                  # readable table
+npx browser-requirements analyze src --details        # every finding, not just the top one
+npx browser-requirements analyze src --browsers chrome,safari
+npx browser-requirements analyze dist --kind output   # analyse built files instead of source
+npx browser-requirements analyze src --format json --output report.json
 ```
 
-For each browser the report gives the oldest version that **fully** supports every feature used (data
-from MDN browser-compat-data), the feature that sets it, and every place it is used.
+### 2. Fail when you break a browser you support
 
-- Calls whose receiver type cannot be known locally (`list.toSorted()` on a parameter) are *probable*:
-  they don't move the headline minimums but are shown as "could rise to Safari 16".
-- Feature checks are recognised and never raise minimums: `'groupBy' in Object`, `typeof x !== 'undefined'`,
-  `if (navigator.share)`, `x && x()`, `x?.()`.
-- Strings, comments, local functions with Web API names and TypeScript types never count.
-- Files that fail to parse are listed as skipped, never silently dropped.
-
-Browsers: Chrome, Edge, Firefox, Safari, Safari on iOS, Samsung Internet, Opera, Chrome and Firefox for
-Android. Change them with `--browsers chrome,safari` (BCD ids).
-
-### See what a change does
-
-```bash
-npx browser-requirements analyze src --format json --output base.json   # on the base branch
-npx browser-requirements analyze src --format json --output head.json   # on your branch
-npx browser-requirements compare base.json head.json --format markdown
-```
-
-```markdown
-| Browser | Before | After | Cause |
-| --- | --- | --- | --- |
-| Safari | 15.4 | ⬆️ **16** | `Array.prototype.toSorted` at `src/list/sort.ts:3` |
-```
-
-When no minimum changes, the output is empty, so it is safe to post as a comment only when there is
-something to say.
-
-### Fail when you exceed your targets
+Tell it which browsers you support (a [browserslist](https://browsersl.ist) query) and it exits with
+an error if the code needs something newer. Useful in CI.
 
 ```bash
 npx browser-requirements check src --targets "safari >= 15.4"
@@ -110,42 +78,36 @@ Targets: safari >= 15.4 (from --targets)
 1 target not met
 ```
 
-Targets come from `--targets`, then `targets` in the config file, then your project's browserslist
-config, then the browserslist `defaults` query (announced in the output). Exit codes: `0` met,
-`1` not met, `2` usage or configuration error, `3` internal error.
+If you don't pass `--targets`, it uses, in order: `targets` in the config file, your project's
+existing browserslist config, then browserslist's `defaults`.
 
-### Configuration and suppressions
+Exit codes: `0` all good · `1` targets not met · `2` bad usage or config · `3` internal error.
 
-`browser-requirements.config.json` in the analysed directory or the current directory:
+### 3. See what a change does
 
-```json
-{
-  "$schema": "./node_modules/browser-requirements/schemas/config-1.json",
-  "browsers": ["chrome", "safari", "safari_ios", "firefox"],
-  "targets": "> 0.5%, not dead",
-  "ignore": ["**/*.test.ts"],
-  "suppressions": [
-    { "feature": "api.structuredClone", "files": ["src/legacy/**"], "reason": "polyfilled with core-js" }
-  ]
-}
+Save a report on each branch, then compare them:
+
+```bash
+git switch main          && npx browser-requirements analyze src --format json --output base.json
+git switch my-feature    && npx browser-requirements analyze src --format json --output head.json
+npx browser-requirements compare base.json head.json --format markdown
 ```
 
-Or inline, for the next line:
-
-```js
-// browser-requirements-ignore javascript.builtins.Array.toSorted -- polyfilled in src/polyfills.ts
-const sorted = items.toSorted();
+```markdown
+| Browser | Before | After | Cause |
+| --- | --- | --- | --- |
+| Safari | 15.4 | ⬆️ **16** | `Array.prototype.toSorted` at `src/list/sort.ts:3` |
 ```
 
-A reason is required. Suppressed findings stay in the report with their reason and never count toward
-minimums. Feature ids are MDN browser-compat-data keys, shown in `--format json` output.
+If nothing changed, the output is empty.
 
-### GitHub Action
+### 4. Get a comment on every pull request
 
-Comments on a pull request when it raises or lowers a minimum, updates the comment on new pushes, and
-deletes it when the change is reverted:
+The GitHub Action does step 3 for you. It comments on a pull request only when it changes a minimum,
+updates that comment on new pushes, and deletes it if the change is reverted.
 
 ```yaml
+# .github/workflows/browser-requirements.yml
 on: pull_request
 permissions:
   contents: read
@@ -159,14 +121,66 @@ jobs:
       - uses: n0ss4/browser-requirements@v0
         with:
           paths: src
-          targets: "> 0.5%, not dead"   # optional: also fail the job when targets are exceeded
+          targets: "> 0.5%, not dead"   # optional: also fail the job, like `check`
 ```
 
-Inputs: `paths`, `kind`, `build-command`, `targets`, `comment`, `github-token`. Outputs: `changed`,
-`report`, `comparison`. The CLI itself never touches git or tokens; other CI systems can run
-`analyze` twice and post `compare --format markdown` themselves.
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `paths` | `.` | Paths to analyse, space-separated |
+| `kind` | `source` | `source` or `output` (built files) |
+| `build-command` | | Run before analysing; needed for `kind: output` |
+| `targets` | | browserslist query; if set, fail the job when not met |
+| `comment` | `true` | Post, update or delete the comment |
+| `github-token` | `github.token` | Used only to manage the comment |
 
-### Library
+Outputs: `changed` (`true` if any minimum moved), `report` and `comparison` (paths to the JSON files).
+
+On other CI systems, run `analyze` on both revisions and post the output of
+`compare --format markdown` yourself.
+
+## Terms used in the report
+
+| Term | Meaning |
+| --- | --- |
+| **Minimum** | The oldest version that *fully* supports every feature your code uses. |
+| **Limited by** | The feature that sets that minimum. Fix it and the minimum goes down. |
+| **Probable** | The tool can't be sure (e.g. `list.toSorted()` where `list` could be anything). Shown as "could rise to Safari 16", but it doesn't change the minimum. |
+| **Guarded** | Used behind a feature check like `if (navigator.share)` or `x?.()`. Your code already handles old browsers here, so it doesn't count. |
+| **Suppressed** | You told the tool to ignore it (see below). Still listed, never counted. |
+| **Skipped files** | Files that couldn't be parsed. Always listed, never silently dropped. |
+| **Baseline** | The [web-features](https://web.dev/baseline) label for your code as a whole, e.g. "Baseline 2023". |
+| **BCD** | [MDN browser-compat-data](https://github.com/mdn/browser-compat-data), where the version numbers come from. |
+
+Strings, comments, TypeScript types and your own functions that happen to share a name with a Web API
+are never counted.
+
+## Ignoring a feature
+
+Sometimes you polyfill something, or a file only runs in modern browsers. Ignore it inline, for the next
+line (a reason after `--` is required):
+
+```js
+// browser-requirements-ignore javascript.builtins.Array.toSorted -- polyfilled in src/polyfills.ts
+const sorted = items.toSorted();
+```
+
+Or for whole files, in `browser-requirements.config.json` (in the analysed directory or the current one):
+
+```json
+{
+  "$schema": "./node_modules/browser-requirements/schemas/config-1.json",
+  "browsers": ["chrome", "safari", "safari_ios", "firefox"],
+  "targets": "> 0.5%, not dead",
+  "ignore": ["**/*.test.ts"],
+  "suppressions": [
+    { "feature": "api.structuredClone", "files": ["src/legacy/**"], "reason": "polyfilled with core-js" }
+  ]
+}
+```
+
+Feature ids (like `api.structuredClone`) are shown in the `--format json` output.
+
+## Use it from code
 
 ```ts
 import { analyze, compare, checkTargets, formatReport } from 'browser-requirements';
@@ -175,75 +189,40 @@ const report = await analyze({ paths: ['src'] });
 console.log(formatReport(report, 'text'));
 ```
 
-Reports follow [`schemas/report-1.json`](schemas/report-1.json); comparisons
-[`schemas/comparison-1.json`](schemas/comparison-1.json). Output is deterministic and records the
-dataset versions used.
+Reports follow [`schemas/report-1.json`](schemas/report-1.json) and comparisons
+[`schemas/comparison-1.json`](schemas/comparison-1.json). The same input always gives the same output,
+and every report records the data versions it used.
 
-## Data sources
+## How is this different from…?
 
-- [MDN browser-compat-data](https://github.com/mdn/browser-compat-data): per-browser, per-version
-  support for every JavaScript built-in and Web API.
-- [web-features](https://github.com/web-platform-dx/web-features): Baseline status ("Baseline
-  2023", "Widely available").
-- [browserslist](https://github.com/browserslist/browserslist) + caniuse-lite: target queries and
-  global usage statistics.
+Most tools answer *"does my code work in the browsers I chose?"*. This one answers the question you
+need first: *"which browsers does my code work in?"*. Use it to pick your targets, then a linter to
+enforce them.
 
-Every report records the dataset versions it used, so results are reproducible.
+| If you want to… | Use |
+| --- | --- |
+| Lint source against browsers you already chose | [eslint-plugin-compat](https://github.com/amilajack/eslint-plugin-compat), [eslint-plugin-baseline-js](https://github.com/3ru/eslint-plugin-baseline-js), [eslint-plugin-es-x](https://github.com/eslint-community/eslint-plugin-es-x) |
+| Check a bundle against browsers you already chose | [es-compat](https://github.com/robatwilliams/es-compat), [es-check](https://github.com/yowainwright/es-check) |
+| Know which ECMAScript version your code needs | [fast-brake](https://www.npmjs.com/package/fast-brake) |
+| Add polyfills for what your browsers lack | Babel `preset-env` + core-js |
+| **Know the minimum version of each browser, and the line that sets it** | **browser-requirements** |
 
-## Roadmap
+## Status
 
-| Milestone | Scope | Status |
-| --- | --- | --- |
-| **M1: Minimum browsers** | Per-browser minimums with reasons on JS/TS; JSON report | ✅ 0.1 |
-| **M2: PR diff** | Compare revisions, PR comment when minimums change, target gate, suppressions | ✅ 0.1 |
-| **M3: Ship-aware** | Source maps, dependency attribution, polyfill detection | next |
-| **M4: Manifest** | Standalone manifest spec; generate in libraries, merge in apps | planned |
-| **M5: Impact & exports** | Coverage %, custom usage stats, what-if; browserslist, Baseline label, badge | planned |
-| Later | CSS and HTML features, bundler plugins, runtime guard | to be specified |
+Version 0.1: JavaScript and TypeScript source files, and built files (without source maps for now).
 
-The full specification is in [`specs/001-browser-requirements-report`](specs/001-browser-requirements-report/spec.md);
-see [docs/VISION.md](docs/VISION.md) for the manifest as a standard, framework and bundler integrations,
-and a runtime "your browser is too old" guard.
+| Coming | What it adds |
+| --- | --- |
+| **Next** | Source maps, blaming the right npm dependency, detecting polyfills |
+| Planned | Libraries publish their requirements and apps inherit them (like `engines.node`, for browsers) |
+| Planned | "% of users covered", what-if analysis, export to browserslist, badges |
+| Later | CSS and HTML features, bundler plugins, a runtime "your browser is too old" message |
 
-## Development
+Details: [roadmap spec](specs/001-browser-requirements-report/spec.md) and [docs/VISION.md](docs/VISION.md).
 
-This project uses **Spec-Driven Development** with [GitHub Spec Kit](https://github.com/github/spec-kit).
-Specs are the source of truth; code follows them.
+## Contributing
 
-```text
-.specify/memory/constitution.md   Project principles (read this first)
-specs/NNN-feature/spec.md         What and why: user stories, requirements, success criteria
-specs/NNN-feature/plan.md         How: architecture and technical decisions (generated by /speckit-plan)
-specs/NNN-feature/tasks.md        Ordered, testable tasks (generated by /speckit-tasks)
-```
-
-With Claude Code (or another supported agent), the workflow is:
-
-```text
-/speckit-clarify     Resolve open questions in the current spec
-/speckit-plan        Produce the technical plan
-/speckit-tasks       Break the plan into tasks
-/speckit-implement   Build it, task by task
-```
-
-Setup:
-
-```bash
-pnpm install
-pnpm test
-pnpm build
-pnpm dev analyze src            # run the CLI from source
-pnpm generate:data             # regenerate src/data/generated/features.json from BCD + web-features
-pnpm bench                     # SC-004 benchmark (downloads typescript@5.9)
-```
-
-Releases: bump `version` in `package.json`, merge, then publish a GitHub release tagged `vX.Y.Z`. The
-[release workflow](.github/workflows/release.yml) runs the checks, stages the version on npm with
-provenance (trusted publishing, no stored token) and moves the `v0` tag used by the GitHub Action. A
-maintainer then approves the staged version with 2FA on npmjs.com, which makes it public.
-
-Requires Node.js 22.12+ and pnpm. Type checking and builds use TypeScript 7 (the native Go compiler); tests run on Vitest. To refresh Spec Kit templates, install the
-[`specify` CLI](https://github.com/github/spec-kit) and run `specify init --here --integration claude`.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
