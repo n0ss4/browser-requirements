@@ -1,4 +1,5 @@
 export { analyze, type AnalyzeOptions } from './analysis/analyze.js';
+export { PathNotFoundError } from './analysis/files.js';
 export { compare } from './model/compare.js';
 export { checkTargets, resolveTargets } from './model/targets.js';
 export { formatReport } from './output/index.js';

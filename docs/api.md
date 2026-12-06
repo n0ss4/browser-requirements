@@ -9,6 +9,7 @@ npm install --save-dev browser-requirements
 
 ```ts
 import { analyze, checkTargets, compare, formatComparison, formatReport, loadConfig, resolveTargets } from 'browser-requirements';
+// also exported: ConfigError, PathNotFoundError, REPORT_SCHEMA_VERSION
 ```
 
 ## `analyze(options): Promise<Report>`
@@ -33,7 +34,8 @@ console.log(`Safari ${safari?.minimum} because of ${safari?.limitedBy.join(', ')
 | `config` | `Config \| string` | looked up | A configuration object, or the path to a config file |
 | `includePolyfilled` | `boolean` | config, then `false` | Count polyfilled features |
 
-It throws `ConfigError` for an invalid configuration or a malformed inline suppression. Files that can't be
+It throws `PathNotFoundError` (with the `path` as given) when a path doesn't exist, and `ConfigError` for an
+invalid configuration or a malformed inline suppression. Files that can't be
 parsed don't throw: they end up in `report.skipped`.
 
 ## `formatReport(report, format, options?): string`

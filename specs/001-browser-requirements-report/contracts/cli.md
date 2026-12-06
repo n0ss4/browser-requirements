@@ -9,7 +9,7 @@ Output is deterministic for the same input, configuration and tool version.
 | --- | --- |
 | 0 | Success (for `check`: all targets met) |
 | 1 | `check` only: at least one target not met |
-| 2 | Usage or configuration error (bad flag, invalid config, suppression without reason, unreadable report) |
+| 2 | Usage or configuration error (bad flag, a path that does not exist, invalid config, suppression without reason, unreadable report) |
 | 3 | Unexpected internal error |
 
 Files that cannot be parsed never cause a non-zero exit; they are listed under `skipped`.
