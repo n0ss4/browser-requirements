@@ -40,6 +40,11 @@ Composite action defined in `action.yml` at the repository root, used as
    automatically, dependency findings name their package in the comment, and polyfilled features do not
    raise the minimums. Files without a usable map never fail the action; they are analysed at their build
    locations.
+8. Inherited manifests (Milestone 4) need no input either. They apply to a revision only when its
+   dependencies are installed, so `build-command` should install them in both trees (for example
+   `npm ci && npm run build`); the base worktree has no `node_modules` otherwise. When base and head were
+   analysed with different inheritance, the comparison compares code-only minimums and the comment shows
+   a warning instead of reporting every inherited minimum as a raise (research R28).
 
 Example workflow:
 

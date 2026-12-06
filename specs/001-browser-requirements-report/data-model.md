@@ -179,3 +179,106 @@ the `package` entry.
 - `origin.type = "dependency"` ⇒ `package` matches `^(@[^/]+/)?[^/@][^/]*$`; `version` only if read from
   the installed `package.json`.
 - `unmapped` non-empty ⇒ `analyzed.kind = "output"`.
+
+---
+
+# Milestone 4 changes (User Story 4)
+
+Additive only: report schema `1.1.0` → `1.2.0`; new manifest schema `1.0.0`. Research R22–R29.
+
+## Manifest (new)
+
+Published as `package.json` → `browserRequirements` (R22). JSON shape fixed by
+[contracts/manifest.schema.json](contracts/manifest.schema.json); normative rules in
+[contracts/manifest-spec.md](contracts/manifest-spec.md).
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schemaVersion` | string | `1.0.0`; consumers accept any `1.x.y` |
+| `generator` | `{ name, version }` | the tool that computed it |
+| `analyzed` | `source` \| `output` | what was analysed (FR-011) |
+| `datasets` | `{ "browser-compat-data", "web-features", … }` | dataset versions the minimums were computed with (US4-1, US4-3) |
+| `browsers` | map BrowserId → ManifestBrowser | one entry per browser of the report |
+| `where` | map FeatureId → `"file:line:column"` | one published location per limiting feature (R23) |
+| `baseline` | `{ status, year? }` | as in the report |
+| `suppressions` | `{ feature, reason }[]` | sorted by feature; empty when none |
+
+**ManifestBrowser**: `{ minimum: Support | null, limitedBy: FeatureId[], partialSince?: Version,
+couldRiseTo?: { version: Support, feature: FeatureId } }`, copied from the report's `BrowserMinimum`
+(`codeMinimum` when present, which equals `minimum` because generation never inherits, R24).
+
+Derivation: `createManifest(report)` is pure. `where[f]` = the first counting finding of `f` by location
+order: its `generated` location if present, else `location`. `suppressions` = distinct `(feature, reason)`
+of suppressed findings plus config suppressions with `matched > 0`.
+
+## InheritedPackage (new)
+
+One dependency with a valid manifest (R25–R27).
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `package` | string | name, same pattern as `Origin.package` |
+| `version` | string? | installed `package.json` `version` |
+| `manifest` | string | root-relative POSIX path of the `package.json` it was read from |
+| `used` | `manifest` \| `analysis` | `analysis` when the package's code is in the analysed output (R27) |
+| `browsers` | map BrowserId → `Support \| null` | the manifest's minimums, for the report's browsers present in it |
+| `limitedBy` | map BrowserId → FeatureId[] | the manifest's limiting features |
+| `missingBrowsers` | BrowserId[] | report browsers absent from the manifest; contribute nothing |
+| `datasets` | Datasets | from the manifest (US4-3) |
+| `analyzed` | `source` \| `output` | from the manifest |
+| `disagreements` | `{ browser, manifest, analysis, direction: "analysis-higher" \| "analysis-lower" }[]`? | only when `used = analysis` and values differ |
+
+## Inherited (new report section)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | `read` \| `disabled` \| `no-package-json` \| `not-installed` | R25 |
+| `packages` | InheritedPackage[] | sorted by package |
+| `withoutManifest` | string[] | resolved packages without `browserRequirements`, sorted |
+| `invalid` | `{ package, manifest, reason }[]` | manifests that failed validation; never used |
+| `missing` | string[] | declared, non-optional dependencies that do not resolve |
+
+## BrowserMinimum (changed)
+
+| Field | Type | Change |
+| --- | --- | --- |
+| `minimum` | Support \| null | Now the maximum of `codeMinimum` and every inherited manifest with `used = manifest` (R26) |
+| `codeMinimum` | Support \| null | **New.** Minimum from the analysed code alone; present when `inherited.status = read` |
+| `limitedByPackages` | `{ package, version?, features: FeatureId[] }[]` | **New.** Manifests whose minimum equals `minimum`; sorted by package; may be the only cause (then `limitedBy` is empty) |
+| `couldRiseTo` | `{ version, feature, package? }`? | **Changed.** `package` set when the value comes from a manifest |
+
+## Report (changed)
+
+| Field | Type | Change |
+| --- | --- | --- |
+| `schemaVersion` | string | `1.2.0` |
+| `inherited` | Inherited | **New**, always present (`status: disabled` with empty lists when off) |
+| `options` | `{ includePolyfilled, inheritDevDependencies }` | **Changed.** `inheritDevDependencies` added |
+| `baseline` | `{ status, year? }` | Now merged with used manifests (weakest status, latest year) |
+
+## Comparison (changed)
+
+- Rows gain optional `inheritedCause: { package, version?, baseVersion?, minimum: Support | null,
+  features: FeatureId[] }[]`: manifests whose minimum newly equals (raised) or no longer equals (lowered)
+  the row's minimum.
+- Different `inherited.status` or `options.inheritDevDependencies` between base and head: rows compare
+  `codeMinimum ?? minimum` and `warnings` explains why (R28).
+- `analysis-higher` disagreements in head that are not in base add a warning.
+
+## TargetCheck (changed)
+
+- Violations gain `packages: { package, version?, features }[]` when an inherited minimum breaks the target.
+
+## Config (changed)
+
+- `inherit?: boolean` (default `true`), `inheritDevDependencies?: boolean` (default `false`).
+
+## Validation rules
+
+- `inherited.status ≠ read` ⇒ `packages`, `withoutManifest`, `invalid`, `missing` are empty and no
+  `BrowserMinimum` has `codeMinimum` or `limitedByPackages`.
+- `used = analysis` ⇒ `analyzed.kind = output`.
+- `limitedByPackages` non-empty ⇒ every listed package has `used = manifest` and
+  `browsers[browser] = minimum`.
+- A generated manifest validates against `manifest-1.json` and `createManifest(report).browsers[b].minimum`
+  equals the report's `minimum` for every browser `b` (US4-1).

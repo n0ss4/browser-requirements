@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/n0ss4/browser-requirements/schemas/manifest-1.json",
+  "title": "Browser Requirements Manifest",
+  "description": "Value of the browserRequirements key in a package's package.json. Normative text: manifest-spec.md. Consumers MUST ignore unknown properties.",
+  "type": "object",
+  "required": ["schemaVersion", "generator", "analyzed", "datasets", "browsers"],
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
+    "generator": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "analyzed": { "enum": ["source", "output"] },
+    "datasets": {
+      "type": "object",
+      "required": ["browser-compat-data"],
+      "additionalProperties": { "type": "string" },
+      "properties": {
+        "browser-compat-data": { "type": "string" },
+        "web-features": { "type": "string" }
+      }
+    },
+    "browsers": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": { "$ref": "#/$defs/browser" }
+    },
+    "where": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/featureId" },
+      "additionalProperties": { "type": "string", "pattern": "^[^\\s].*:\\d+:\\d+$" }
+    },
+    "baseline": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["high", "low", false] },
+        "year": { "type": "integer" }
+      }
+    },
+    "suppressions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["feature", "reason"],
+        "properties": {
+          "feature": { "$ref": "#/$defs/featureId" },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "featureId": { "type": "string", "pattern": "^[a-z]+(\\.[A-Za-z0-9_$@-]+)+$" },
+    "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
+    "support": {
+      "oneOf": [
+        { "$ref": "#/$defs/version" },
+        { "enum": ["not-supported", "unknown"] }
+      ]
+    },
+    "browser": {
+      "type": "object",
+      "required": ["minimum", "limitedBy"],
+      "properties": {
+        "minimum": {
+          "oneOf": [{ "$ref": "#/$defs/support" }, { "type": "null", "description": "No requirement: any version" }]
+        },
+        "limitedBy": { "type": "array", "items": { "$ref": "#/$defs/featureId" } },
+        "partialSince": { "$ref": "#/$defs/version" },
+        "couldRiseTo": {
+          "type": "object",
+          "required": ["version", "feature"],
+          "properties": {
+            "version": { "$ref": "#/$defs/support" },
+            "feature": { "$ref": "#/$defs/featureId" }
+          }
+        }
+      }
+    }
+  }
+}
