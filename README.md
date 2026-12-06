@@ -237,6 +237,10 @@ pnpm generate:data             # regenerate src/data/generated/features.json fro
 pnpm bench                     # SC-004 benchmark (downloads typescript@5.9)
 ```
 
+Releases: bump `version` in `package.json`, merge, then publish a GitHub release tagged `vX.Y.Z`. The
+[release workflow](.github/workflows/release.yml) runs the checks, publishes to npm with provenance
+(trusted publishing, no stored token) and moves the `v0` tag used by the GitHub Action.
+
 Requires Node.js 22.12+ and pnpm. Type checking and builds use TypeScript 7 (the native Go compiler); tests run on Vitest. To refresh Spec Kit templates, install the
 [`specify` CLI](https://github.com/github/spec-kit) and run `specify init --here --integration claude`.
 
