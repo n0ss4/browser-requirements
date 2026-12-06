@@ -50,6 +50,7 @@ Add `--details` to see that next feature and every other finding.
 | **Know** your minimum browsers and why | `analyze` |
 | **Catch** a pull request that raises them | `compare`, or the [GitHub Action](#4-get-a-comment-on-every-pull-request) |
 | **Block** code that breaks the browsers you support | `check` |
+| **Check what actually ships**, dependencies included | `analyze dist --kind output` ([details](#5-analyse-your-build)) |
 
 ### 1. Find your minimum browsers
 
@@ -138,6 +139,48 @@ Outputs: `changed` (`true` if any minimum moved), `report` and `comparison` (pat
 On other CI systems, run `analyze` on both revisions and post the output of
 `compare --format markdown` yourself.
 
+### 5. Analyse your build
+
+Your source is not what users run. The build rewrites modern syntax for older browsers, and it pulls in
+your dependencies, which may use newer features than your own code. Point the tool at the build output:
+
+```bash
+npm run build
+npx browser-requirements analyze dist --kind output
+```
+
+```text
+Browser   Minimum  Limited by                 Where
+Safari    15.4     Array.prototype.findLast   node_modules/late-dep/index.js:1:32 (late-dep 1.0.0)
+...
+Guarded: 0 · Suppressed: 0 · Polyfilled: 2 · Skipped files: 0
+```
+
+- **Source maps are used automatically** (a `sourceMappingURL` comment, inline or a file, or `<file>.map`
+  next to it), so locations point at your original files. Nothing is downloaded.
+- **Dependencies are named**: a finding from `node_modules` shows the package and its installed version.
+- **Syntax the build lowered does not count**: if optional chaining was compiled away, it is not in the
+  output, so it does not raise anything.
+- **Polyfills are recognized** and do not raise the minimums: core-js, es-shims packages (like
+  `array.prototype.tosorted`) and a few others, plus hand-written ones such as
+  `if (!Array.prototype.at) Array.prototype.at = …`. Pass `--include-polyfilled` to count them anyway.
+- **Files without a source map are still analysed.** They are listed under `Unmapped` with the reason,
+  and their findings stay at the build location with origin "unknown".
+
+In minified code the tool can't see variable types, so it also counts method calls whose name belongs
+to a single built-in and is distinctive, such as `x.toSorted()` or `x.padStart()`. Plain names like
+`x.push()` or `x.dispose()` could be your own methods, so they stay *probable*.
+
+With the GitHub Action, set `kind: output` and a `build-command`:
+
+```yaml
+      - uses: n0ss4/browser-requirements@v0
+        with:
+          kind: output
+          build-command: npm ci && npm run build
+          paths: dist
+```
+
 ## Terms used in the report
 
 | Term | Meaning |
@@ -148,6 +191,9 @@ On other CI systems, run `analyze` on both revisions and post the output of
 | **Guarded** | Used behind a feature check like `if (navigator.share)` or `x?.()`. Your code already handles old browsers here, so it doesn't count. |
 | **Suppressed** | You told the tool to ignore it (see below). Still listed, never counted. |
 | **Skipped files** | Files that couldn't be parsed. Always listed, never silently dropped. |
+| **Polyfilled** | A polyfill for this feature is in your code or bundle, so it doesn't raise the minimum (unless you pass `--include-polyfilled`). |
+| **Origin** | Where a finding's code comes from: your project, a named dependency, or "unknown" when a build file has no source map. |
+| **Unmapped** | A build file analysed without a source map. Its findings are shown at their build location. |
 | **Baseline** | The [web-features](https://web.dev/baseline) label for your code as a whole, e.g. "Baseline 2023". |
 | **BCD** | [MDN browser-compat-data](https://github.com/mdn/browser-compat-data), where the version numbers come from. |
 
@@ -172,6 +218,7 @@ Or for whole files, in `browser-requirements.config.json` (in the analysed direc
   "browsers": ["chrome", "safari", "safari_ios", "firefox"],
   "targets": "> 0.5%, not dead",
   "ignore": ["**/*.test.ts"],
+  "includePolyfilled": false,
   "suppressions": [
     { "feature": "api.structuredClone", "files": ["src/legacy/**"], "reason": "polyfilled with core-js" }
   ]
@@ -209,12 +256,12 @@ enforce them.
 
 ## Status
 
-Version 0.1: JavaScript and TypeScript source files, and built files (without source maps for now).
+Version 0.2: JavaScript and TypeScript source files and build output, with source maps, dependency names
+and polyfill detection.
 
 | Coming | What it adds |
 | --- | --- |
-| **Next** | Source maps, blaming the right npm dependency, detecting polyfills |
-| Planned | Libraries publish their requirements and apps inherit them (like `engines.node`, for browsers) |
+| **Next** | Libraries publish their requirements and apps inherit them (like `engines.node`, for browsers) |
 | Planned | "% of users covered", what-if analysis, export to browserslist, badges |
 | Later | CSS and HTML features, bundler plugins, a runtime "your browser is too old" message |
 

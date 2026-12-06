@@ -1,15 +1,23 @@
 /**
- * SC-004 benchmark: analyses TypeScript 5.9's lib/typescript.js (9.1 MB of real code).
- * Downloads the package with `npm pack` into a temp directory; not part of `pnpm test`.
+ * SC-004 benchmark: analyses TypeScript 5.9's lib/typescript.js (9.1 MB of real code), then a minified
+ * copy with a source map (Milestone 3, research R20/R21). Downloads the package with `npm pack` into a
+ * temp directory; not part of `pnpm test`.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { transform } from 'esbuild';
 import { analyze } from '../src/index.js';
+import { counts } from '../src/model/minimums.js';
+import type { Finding } from '../src/model/types.js';
 
 const LIMIT_MS = 60_000;
-const FORBIDDEN = ['reportError', 'Error.captureStackTrace', 'Error.stackTraceLimit'];
+const FORBIDDEN = [
+  'reportError', 'Error.captureStackTrace', 'Error.stackTraceLimit',
+  // typescript.js's own methods named like recent built-ins (research R20 benchmark finding).
+  'DisposableStack.prototype.dispose', 'Array.prototype.with',
+];
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'br-bench-'));
 try {
@@ -44,6 +52,39 @@ try {
   }
   if (report.skipped.length > 0) {
     console.error(`FAIL: skipped ${report.skipped.map((s) => s.reason).join('; ')}`);
+    failed = true;
+  }
+
+  // Minified copy with an external source map: what a bundle with dependencies looks like.
+  const source = fs.readFileSync(path.join(root, 'typescript.js'), 'utf8');
+  const minified = await transform(source, { minify: true, sourcemap: 'external', sourcefile: 'typescript.js', loader: 'js' });
+  fs.writeFileSync(path.join(root, 'typescript.min.js'), `${minified.code}//# sourceMappingURL=typescript.min.js.map\n`);
+  fs.writeFileSync(path.join(root, 'typescript.min.js.map'), minified.map);
+
+  const mappedStarted = performance.now();
+  const mapped = await analyze({ paths: ['typescript.min.js'], root, kind: 'output' });
+  const mappedDuration = performance.now() - mappedStarted;
+  const asSource = await analyze({ paths: ['typescript.min.js'], root, kind: 'source' });
+
+  // Findings that are certain only because of the build-output rule (unique method names, R20).
+  const key = (f: Finding) => `${f.feature}@${f.generated ? `${f.generated.line}:${f.generated.column}` : `${f.location.line}:${f.location.column}`}`;
+  const certainInSource = new Set(asSource.findings.filter((f) => counts(f)).map(key));
+  const promoted = mapped.findings.filter((f) => counts(f) && !certainInSource.has(key(f)));
+  const mappedCount = mapped.findings.filter((f) => f.generated).length;
+  console.log(`\ntypescript.min.js: ${(minified.code.length / 1024 / 1024).toFixed(1)} MB with source map`);
+  console.log(`duration: ${(mappedDuration / 1000).toFixed(2)} s, findings: ${mapped.findings.length} (${mappedCount} mapped), unmapped files: ${mapped.unmapped.length}`);
+  console.log(`certain only under the build-output rule: ${promoted.length} (${[...new Set(promoted.map((f) => f.name))].sort().join(', ') || 'none'})`);
+  for (const b of mapped.browsers) console.log(`  ${b.browser.padEnd(24)} ${String(b.minimum).padEnd(14)} ${b.limitedBy.join(', ')}`);
+  if (mappedDuration >= LIMIT_MS) {
+    console.error(`FAIL: minified run took ${mappedDuration.toFixed(0)} ms (limit ${LIMIT_MS} ms)`);
+    failed = true;
+  }
+  if (mapped.unmapped.length > 0 || mappedCount === 0) {
+    console.error('FAIL: the minified copy was not mapped through its source map');
+    failed = true;
+  }
+  for (const f of mapped.findings.filter((x) => counts(x) && FORBIDDEN.includes(x.name))) {
+    console.error(`FAIL: false positive ${f.name} at ${f.location.file}:${f.location.line}`);
     failed = true;
   }
   process.exitCode = failed ? 1 : 0;

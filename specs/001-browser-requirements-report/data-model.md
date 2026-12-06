@@ -128,8 +128,9 @@ Additive only: report schema `1.0.0` → `1.1.0` (constitution V, minor). Resear
 **Counts toward minimums** ⇔ `confidence = certain` ∧ `¬guarded` ∧ `¬suppressed` ∧
 (`¬polyfilled` ∨ `includePolyfilled`).
 
-Confidence rule (FR-005): in output mode, an instance call with an unknown receiver is `certain` when all
-candidate owners belong to one family (`{Array, TypedArray}` or a single owner); otherwise `probable` (R20).
+Confidence rule (FR-005): in output mode, an instance call with an unknown receiver is `certain` when its
+name is compound camelCase and all candidate owners belong to one family (`{Array, TypedArray}` or a single
+owner); otherwise `probable` (R20).
 
 ## Polyfill (new)
 
