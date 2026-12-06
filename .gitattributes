@@ -1,0 +1,2 @@
+# Source maps point at exact byte positions: keep the build-output fixtures byte for byte on every platform.
+tests/fixtures/ship/** -text
