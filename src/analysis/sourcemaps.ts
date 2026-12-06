@@ -62,8 +62,9 @@ export function normalizeSource(source: string, ctx: NormalizeContext): string {
   return relativeTo(ctx.root, path.resolve(ctx.mapDir, withRoot));
 }
 
-function decode(json: string, mapDir: string, root: string): LoadedMap {
-  const raw = JSON.parse(json) as { version?: unknown; sources?: unknown; sourceRoot?: unknown; sourcesContent?: unknown; sections?: unknown };
+/** Decodes a source map (JSON text or parsed object); `sources` resolve from `mapDir` (research R17). */
+export function decode(json: string | object, mapDir: string, root: string): LoadedMap {
+  const raw = (typeof json === 'string' ? JSON.parse(json) : json) as { version?: unknown; sources?: unknown; sourceRoot?: unknown; sourcesContent?: unknown; sections?: unknown };
   if (raw.version !== 3) throw new Error(`unsupported source map version ${JSON.stringify(raw.version)}`);
   // Sources are resolved here, not by trace-mapping, so that paths follow research R17.
   // FlattenMap also accepts indexed (sectioned) maps and returns a regular TraceMap.
@@ -79,42 +80,52 @@ function decode(json: string, mapDir: string, root: string): LoadedMap {
   return { trace, sources, byResolved, contents };
 }
 
-/** Finds and decodes the source map of a build file (research R16). `file` is root-relative. */
-export function loadSourceMap(file: string, code: string, root: string): MapResult {
+/** Where a build file's source map is: its JSON and the directory its sources resolve from, or why not. */
+export type Located = { json: string; mapDir: string } | { unmapped: UnmappedFile };
+
+/** Finds the source map of a build file on disk (research R16). `file` is root-relative. */
+export function locateSourceMap(file: string, code: string, root: string): Located {
   const absolute = path.resolve(root, file);
   const fileDir = path.dirname(absolute);
   const url = lastMappingUrl(code);
 
-  let json: string;
-  let mapDir = fileDir;
   if (url === undefined) {
     const adjacent = `${absolute}.map`;
     if (!fs.existsSync(adjacent)) return { unmapped: { file, reason: 'no-source-map' } };
-    json = fs.readFileSync(adjacent, 'utf8');
-  } else if (url.startsWith('data:')) {
+    return { json: fs.readFileSync(adjacent, 'utf8'), mapDir: fileDir };
+  }
+  if (url.startsWith('data:')) {
     const data = DATA_URL.exec(url);
     if (!data) return { unmapped: { file, reason: 'invalid-source-map', detail: 'unsupported data: URL' } };
-    json = Buffer.from(data[1]!, 'base64').toString('utf8');
-  } else if (SCHEME.test(url) && !url.startsWith('file://')) {
+    return { json: Buffer.from(data[1]!, 'base64').toString('utf8'), mapDir: fileDir };
+  }
+  if (SCHEME.test(url) && !url.startsWith('file://')) {
     // Remote maps are never fetched: analysis runs offline (FR-019).
     return { unmapped: { file, reason: 'source-map-not-found', detail: url } };
-  } else {
-    let mapFile: string;
-    try {
-      mapFile = url.startsWith('file://') ? fileURLToPath(url) : path.resolve(fileDir, decodeURIComponent(url));
-    } catch {
-      return { unmapped: { file, reason: 'source-map-not-found', detail: url } };
-    }
-    if (!fs.existsSync(mapFile)) return { unmapped: { file, reason: 'source-map-not-found', detail: relativeTo(root, mapFile) } };
-    json = fs.readFileSync(mapFile, 'utf8');
-    mapDir = path.dirname(mapFile);
   }
+  let mapFile: string;
+  try {
+    mapFile = url.startsWith('file://') ? fileURLToPath(url) : path.resolve(fileDir, decodeURIComponent(url));
+  } catch {
+    return { unmapped: { file, reason: 'source-map-not-found', detail: url } };
+  }
+  if (!fs.existsSync(mapFile)) return { unmapped: { file, reason: 'source-map-not-found', detail: relativeTo(root, mapFile) } };
+  return { json: fs.readFileSync(mapFile, 'utf8'), mapDir: path.dirname(mapFile) };
+}
 
+/** Decodes a located or given map, turning decoding errors into an `invalid-source-map` result. */
+export function decodeOrUnmapped(file: string, json: string | object, mapDir: string, root: string): MapResult {
   try {
     return { map: decode(json, mapDir, root) };
   } catch (error) {
     return { unmapped: { file, reason: 'invalid-source-map', detail: (error as Error).message } };
   }
+}
+
+/** Finds and decodes the source map of a build file (research R16). `file` is root-relative. */
+export function loadSourceMap(file: string, code: string, root: string): MapResult {
+  const located = locateSourceMap(file, code, root);
+  return 'unmapped' in located ? located : decodeOrUnmapped(file, located.json, located.mapDir, root);
 }
 
 /** Original position of a 1-based generated position, or null when it maps to no source. */

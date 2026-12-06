@@ -5,16 +5,17 @@ import { byId, datasets } from '../data/features.js';
 import { computeBaseline } from '../model/baseline.js';
 import { computeMinimums, type CountOptions, type Inheritance } from '../model/minimums.js';
 import { compareSupport } from '../model/version.js';
-import { findConfig, loadConfig, validateConfig } from '../config/load.js';
+import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
 import { applyConfigSuppressions, applyInlineSuppressions, parseInlineSuppressions } from '../config/suppressions.js';
-import { REPORT_SCHEMA_VERSION, type BrowserId, type Config, type Disagreement, type Finding, type Inherited, type Location, type Polyfill, type Report, type Support, type UnmappedFile } from '../model/types.js';
+import { REPORT_SCHEMA_VERSION, type BrowserId, type BuildInfo, type Config, type Disagreement, type Finding, type Inherited, type Location, type Polyfill, type Report, type Support, type UnmappedFile } from '../model/types.js';
 import { TOOL_VERSION } from '../version.js';
 import { addBundledPackages, findConsumerPackage, readDependencies, type DependencyGraph } from './dependencies.js';
-import { discoverFiles } from './files.js';
+import { discoverFiles, globToRegExp } from './files.js';
 import { markPolyfilled, mergePolyfills, packagesFromSources, polyfillsFromInstalls, polyfillsFromSources, polyfillsFromSpecifiers } from './polyfills.js';
 import { originOf, type VersionCache } from './origin.js';
 import { parseFile } from './parse.js';
-import { loadSourceMap, mapPosition, sourceLine, sourceText, type LoadedMap } from './sourcemaps.js';
+import { decodeOrUnmapped, loadSourceMap, mapPosition, sourceLine, sourceText, type LoadedMap, type MapResult } from './sourcemaps.js';
+import { defaultMapDir, sortUnits, type OutputUnit } from './units.js';
 import { SNIPPET_MAX, analyzeSource } from './walk.js';
 
 export interface AnalyzeOptions {
@@ -46,32 +47,96 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
   const root = path.resolve(options.root ?? process.cwd());
   const paths = options.paths.length > 0 ? options.paths : ['.'];
   const kind = options.kind ?? 'source';
+  const settings = resolveSettings(options, root, paths);
+  const files = discoverFiles(paths, { root, kind, ignore: [...(settings.config.ignore ?? []), ...(options.ignore ?? [])] });
+  // Code is read one file at a time, so only one file's text and AST are in memory (research R10).
+  const units: PendingUnit[] = files.map((file) => ({ file, read: () => fs.readFileSync(path.join(root, file), 'utf8') }));
+  return assembleReport(analyseUnits(units, kind, root, settings), kind, root, files.length, settings);
+}
+
+export interface AnalyzeOutputOptions extends Omit<AnalyzeOptions, 'paths' | 'kind'> {
+  /** Emitted JavaScript files with their source maps (spec 002, research R1). */
+  units: OutputUnit[];
+  /** Which build tool produced the units and which outputs it left out (report 1.3.0). */
+  build?: BuildInfo;
+}
+
+/**
+ * Analyses build output handed over in memory (spec 002). The report is the one `analyze({ kind: 'output' })`
+ * gives for the same files and maps on disk (FR-003), plus `analyzed.build` when given.
+ */
+export async function analyzeOutput(options: AnalyzeOutputOptions): Promise<Report> {
+  const root = path.resolve(options.root ?? process.cwd());
+  const seen = new Set<string>();
+  for (const u of options.units) {
+    if (seen.has(u.file)) throw new ConfigError(`analyzeOutput: two units have the same file "${u.file}"`);
+    seen.add(u.file);
+  }
+  const settings = resolveSettings(options, root, ['.']);
+  const ignore = [...(settings.config.ignore ?? []), ...(options.ignore ?? [])].map(globToRegExp);
+  const units = sortUnits(options.units).filter((u) => !ignore.some((re) => re.test(u.file)));
+  const pending: PendingUnit[] = units.map((u) => ({
+    file: u.file,
+    read: () => u.code,
+    ...(u.map !== undefined ? { map: u.map, mapDir: u.mapDir ?? defaultMapDir(root, u.file) } : {}),
+  }));
+  return assembleReport(analyseUnits(pending, 'output', root, settings), 'output', root, units.length, settings, options.build);
+}
+
+/** Options shared by every analysis, resolved once (configuration file, then defaults). */
+interface Settings {
+  config: Config;
+  configDir: string;
+  browsers: BrowserId[];
+  includePolyfilled: boolean;
+  inheritDevDependencies: boolean;
+  inheritance: DependencyGraph;
+  consumer?: string;
+}
+
+function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: string, paths: readonly string[]): Settings {
   const { config, configDir } = resolveConfig(options.config, root, paths);
   const browsers = options.browsers ?? config.browsers ?? [...DEFAULT_BROWSERS];
   const includePolyfilled = options.includePolyfilled ?? config.includePolyfilled ?? false;
   const inheritDevDependencies = options.inheritDevDependencies ?? config.inheritDevDependencies ?? false;
   const { inheritance, consumer } = readInheritance(options.inherit ?? config.inherit ?? true, root, paths, browsers, inheritDevDependencies);
-  const files = discoverFiles(paths, { root, kind, ignore: [...(config.ignore ?? []), ...(options.ignore ?? [])] });
+  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ...(consumer ? { consumer } : {}) };
+}
 
-  const findings: Finding[] = [];
-  const skipped: Report['skipped'] = [];
-  const unmapped: UnmappedFile[] = [];
-  const polyfillCandidates: Polyfill[] = [];
-  const bundledPackages = new Set<string>();
+/** A file waiting to be analysed. `map` undefined → looked up on disk (output only). */
+interface PendingUnit {
+  file: string;
+  read: () => string;
+  map?: string | object | null;
+  mapDir?: string;
+}
+
+interface Analysed {
+  findings: Finding[];
+  skipped: Report['skipped'];
+  unmapped: UnmappedFile[];
+  polyfillCandidates: Polyfill[];
+  bundledPackages: Set<string>;
+}
+
+/** The per-file pipeline shared by `analyze` and `analyzeOutput` (research R1). */
+function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', root: string, settings: Settings): Analysed {
+  const out: Analysed = { findings: [], skipped: [], unmapped: [], polyfillCandidates: [], bundledPackages: new Set() };
   const versions: VersionCache = new Map();
-  for (const file of files) {
+  for (const unit of units) {
+    const { file } = unit;
     let code: string;
     try {
-      code = fs.readFileSync(path.join(root, file), 'utf8');
+      code = unit.read();
     } catch (error) {
-      skipped.push({ file, reason: `Unreadable: ${(error as Error).message}` });
+      out.skipped.push({ file, reason: `Unreadable: ${(error as Error).message}` });
       continue;
     }
     // Each file's AST is dropped after this call (research R10).
     const result = analyzeSource(file, code, { kind });
     const firstError = result.errors[0];
     if (firstError) {
-      skipped.push({ file, reason: `Syntax error at ${firstError.line}:${firstError.column}: ${firstError.message}` });
+      out.skipped.push({ file, reason: `Syntax error at ${firstError.line}:${firstError.column}: ${firstError.message}` });
       continue;
     }
     // Throws ConfigError for malformed inline suppressions.
@@ -79,20 +144,33 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
     const filePolyfills = [...polyfillsFromSpecifiers(result.specifiers), ...polyfillsFromInstalls(result.installs)];
     if (kind === 'output') {
       // The map is dropped with the AST after each file (research R21).
-      const loaded = loadSourceMap(file, code, root);
+      const loaded = mapOf(unit, code, root);
       if ('map' in loaded) {
         mapFindings(result.findings, loaded.map, root, versions);
         for (const p of filePolyfills) p.location = mapLocation(p.location, loaded.map);
         filePolyfills.push(...polyfillsFromSources(loaded.map));
-        for (const name of packagesFromSources(loaded.map)) bundledPackages.add(name);
+        for (const name of packagesFromSources(loaded.map)) out.bundledPackages.add(name);
       } else {
-        unmapped.push(loaded.unmapped);
+        out.unmapped.push(loaded.unmapped);
         for (const f of result.findings) f.origin = { type: 'unknown' };
       }
     }
-    polyfillCandidates.push(...filePolyfills);
-    findings.push(...result.findings);
+    out.polyfillCandidates.push(...filePolyfills);
+    out.findings.push(...result.findings);
   }
+  return out;
+}
+
+/** The unit's own map when the host gave one, else the one found on disk. */
+function mapOf(unit: PendingUnit, code: string, root: string): MapResult {
+  if (unit.map === undefined) return loadSourceMap(unit.file, code, root);
+  if (unit.map === null) return { unmapped: { file: unit.file, reason: 'no-source-map' } };
+  return decodeOrUnmapped(unit.file, unit.map, unit.mapDir ?? defaultMapDir(root, unit.file), root);
+}
+
+function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: string, fileCount: number, settings: Settings, build?: BuildInfo): Report {
+  const { findings, skipped, unmapped, polyfillCandidates, bundledPackages } = analysed;
+  const { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, consumer } = settings;
   findings.sort(compareFindings);
   const polyfills = mergePolyfills(polyfillCandidates);
   markPolyfilled(findings, polyfills);
@@ -105,7 +183,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
   return {
     schemaVersion: REPORT_SCHEMA_VERSION,
     tool: { name: 'browser-requirements', version: TOOL_VERSION },
-    analyzed: { kind, root: '.', files: files.length },
+    analyzed: { kind, root: '.', files: fileCount, ...(build ? { build } : {}) },
     datasets: { ...datasets },
     browsers: computeMinimums(findings, browsers, byId, { includePolyfilled }, inheritance),
     baseline: computeBaseline(findings, byId, { includePolyfilled }, inheritance),

@@ -16,7 +16,26 @@
       "properties": {
         "kind": { "enum": ["source", "output"] },
         "root": { "type": "string", "description": "Always '.', locations are relative to the analysis root" },
-        "files": { "type": "integer", "minimum": 0 }
+        "files": { "type": "integer", "minimum": 0 },
+        "build": {
+          "type": "object", "required": ["tool", "excluded"], "additionalProperties": false,
+          "description": "1.3.0: present only in reports produced by a build tool integration",
+          "properties": {
+            "tool": { "enum": ["vite", "rollup", "rolldown", "webpack", "rspack", "esbuild", "next"] },
+            "environment": { "type": "string" },
+            "excluded": {
+              "type": "array",
+              "description": "Outputs the integration did not analyse, sorted by file",
+              "items": {
+                "type": "object", "required": ["file", "reason"], "additionalProperties": false,
+                "properties": {
+                  "file": { "type": "string" },
+                  "reason": { "enum": ["server-output", "not-javascript", "excluded-by-option"] }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "datasets": {

@@ -133,7 +133,7 @@ export interface SuppressionSummary {
 export interface Report {
   schemaVersion: string;
   tool: { name: 'browser-requirements'; version: string };
-  analyzed: { kind: 'source' | 'output'; root: '.'; files: number };
+  analyzed: { kind: 'source' | 'output'; root: '.'; files: number; build?: BuildInfo };
   datasets: Datasets;
   browsers: BrowserMinimum[];
   baseline: { status: 'high' | 'low' | false; year?: number };
@@ -148,6 +148,22 @@ export interface Report {
   options: ReportOptions;
   /** Compatibility manifests inherited from dependencies (M4, FR-015). */
   inherited: Inherited;
+}
+
+/** Build tools with an integration (spec 002). */
+export type BuildTool = 'vite' | 'rollup' | 'rolldown' | 'webpack' | 'rspack' | 'esbuild' | 'next';
+
+/** An output a build integration did not analyse, and why (report 1.3.0). */
+export interface ExcludedOutput {
+  file: string;
+  reason: 'server-output' | 'not-javascript' | 'excluded-by-option';
+}
+
+/** Present only in reports produced by a build integration (report 1.3.0, research R9). */
+export interface BuildInfo {
+  tool: BuildTool;
+  environment?: string;
+  excluded: ExcludedOutput[];
 }
 
 export interface ReportOptions {
@@ -277,5 +293,5 @@ export interface Config {
   inheritDevDependencies?: boolean;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.2.0';
+export const REPORT_SCHEMA_VERSION = '1.3.0';
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
