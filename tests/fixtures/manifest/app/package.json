@@ -1,0 +1,14 @@
+{
+  "name": "manifest-app",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "list-utils": "^2.0.0",
+    "plain-dep": "^1.0.0",
+    "bad-lib": "^0.1.0",
+    "missing-dep": "^1.0.0"
+  },
+  "devDependencies": {
+    "dev-only": "^1.0.0"
+  }
+}

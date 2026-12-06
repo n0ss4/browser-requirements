@@ -24,4 +24,13 @@ describe('config contract', () => {
     expect(validateConfig({ includePolyfilled: true })).toEqual({ includePolyfilled: true });
     expect(() => validateConfig({ includePolyfilled: 'yes' })).toThrow(ConfigError);
   });
+
+  it('inherit and inheritDevDependencies are booleans in both the schema and the loader (1.2.0)', () => {
+    for (const key of ['inherit', 'inheritDevDependencies']) {
+      expect(validate({ [key]: false })).toBe(true);
+      expect(validate({ [key]: 'no' })).toBe(false);
+      expect(validateConfig({ [key]: false })).toEqual({ [key]: false });
+      expect(() => validateConfig({ [key]: 'no' })).toThrow(ConfigError);
+    }
+  });
 });

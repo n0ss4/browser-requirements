@@ -2,7 +2,7 @@ import browserslist from 'browserslist';
 import { DATA_BROWSERS, fromBrowserslistName } from '../data/browsers.js';
 import { byId } from '../data/features.js';
 import { countsIn } from './minimums.js';
-import type { Report, TargetCheck, TargetSet } from './types.js';
+import type { PackageRef, Report, TargetCheck, TargetSet } from './types.js';
 import { compareSupport, compareVersions, parseVersion } from './version.js';
 
 /** Lower bound of a browserslist version (`"26.6-26.7"` → `"26.6"`), or null when not numeric (`"all"`, `"TP"`). */
@@ -59,6 +59,17 @@ export function targetBrowsers(targets: TargetSet): string[] {
   return DATA_BROWSERS.filter((id) => wanted.has(id));
 }
 
+/** Inherited manifests (used, not measured by the analysis) whose minimum is above a target version (M4). */
+function packagesAbove(report: Report, browser: string, target: string): PackageRef[] {
+  if (report.inherited?.status !== 'read') return [];
+  return report.inherited.packages
+    .filter((p) => {
+      const minimum = p.used === 'manifest' && Object.hasOwn(p.browsers, browser) ? p.browsers[browser] : null;
+      return minimum != null && (minimum === 'not-supported' || (minimum !== 'unknown' && compareVersions(minimum, target) > 0));
+    })
+    .map((p) => ({ package: p.package, ...(p.version ? { version: p.version } : {}), features: [...(p.limitedBy[browser] ?? [])] }));
+}
+
 /** Checks report minimums against targets (FR-009). Pure apart from the static feature data. */
 export function checkTargets(report: Report, targets: string | TargetSet): TargetCheck {
   const set = typeof targets === 'string' ? { query: targets, source: 'argument' as const, browsers: targetSetFromEntries(browserslist(targets)) } : targets;
@@ -81,7 +92,15 @@ export function checkTargets(report: Report, targets: string | TargetSet): Targe
       return support === 'not-supported' || (support !== 'unknown' && compareSupport(support, version) > 0);
     });
     const blocking = above.length > 0 ? above : row.limitedBy;
-    violations.push({ browser, target: version, minimum: row.minimum, features: blocking, findings: counting.filter((f) => blocking.includes(f.feature)) });
+    const packages = packagesAbove(report, browser, version);
+    violations.push({
+      browser,
+      target: version,
+      minimum: row.minimum,
+      features: blocking,
+      findings: counting.filter((f) => blocking.includes(f.feature)),
+      ...(packages.length > 0 ? { packages } : {}),
+    });
   }
   return { met: violations.length === 0, violations, unknown };
 }

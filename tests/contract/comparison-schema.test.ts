@@ -20,4 +20,22 @@ describe('comparison contract', () => {
       expect(validate.errors ?? []).toEqual([]);
     }
   });
+
+  it('rows with inheritedCause validate (1.2.0)', () => {
+    const comparison = {
+      schemaVersion: '1.2.0',
+      changed: true,
+      browsers: [
+        {
+          browser: 'safari', base: '15.4', head: '16', direction: 'raised', cause: [],
+          inheritedCause: [{ package: 'list-utils', version: '2.0.0', baseVersion: '1.4.0', minimum: '16', features: ['javascript.builtins.Array.toSorted'] }],
+        },
+      ],
+      datasets: { base: { 'browser-compat-data': '8.1.12', 'web-features': '3.49.0' }, head: { 'browser-compat-data': '8.1.12', 'web-features': '3.49.0' } },
+      errors: [],
+      warnings: ['the reports were made with different inheritance'],
+    };
+    validate(comparison);
+    expect(validate.errors ?? []).toEqual([]);
+  });
 });

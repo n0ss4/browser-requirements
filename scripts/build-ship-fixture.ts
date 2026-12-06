@@ -1,6 +1,6 @@
 /**
- * Regenerates the committed Milestone 3 fixture bundles in tests/fixtures/ship (pnpm fixtures:ship).
- * Tests never run a bundler: they read the committed output.
+ * Regenerates the committed fixture bundles (pnpm fixtures:ship): Milestone 3's tests/fixtures/ship and
+ * Milestone 4's tests/fixtures/manifest/bundled. Tests never run a bundler: they read the committed output.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,10 +9,10 @@ import { build } from 'esbuild';
 const FIXTURE = path.join(import.meta.dirname, '..', 'tests', 'fixtures', 'ship');
 const out = (...parts: string[]) => path.join(FIXTURE, ...parts);
 
-async function bundle(): Promise<{ code: string; map: string }> {
+async function bundle(dir = FIXTURE, entry = 'src/main.ts'): Promise<{ code: string; map: string }> {
   const result = await build({
-    absWorkingDir: FIXTURE,
-    entryPoints: ['src/main.ts'],
+    absWorkingDir: dir,
+    entryPoints: [entry],
     bundle: true,
     minify: true,
     sourcemap: 'external',
@@ -20,6 +20,7 @@ async function bundle(): Promise<{ code: string; map: string }> {
     target: 'es2019',
     format: 'esm',
     outfile: 'dist/main.js',
+    treeShaking: true,
     write: false,
     logLevel: 'silent',
   });
@@ -65,3 +66,12 @@ fs.writeFileSync(out('dist-webpack', 'main.js'), `${body}//# sourceMappingURL=ma
 fs.writeFileSync(out('dist-webpack', 'main.js.map'), `${JSON.stringify(webpackMap)}\n`);
 
 console.log('tests/fixtures/ship: dist, dist-unmapped, dist-webpack written');
+
+// Milestone 4: a bundle with a dependency whose manifest lags (lagging-lib) and one tree-shaken (shaken-lib).
+const BUNDLED = path.join(import.meta.dirname, '..', 'tests', 'fixtures', 'manifest', 'bundled');
+const bundled = await bundle(BUNDLED, 'src/main.js');
+fs.rmSync(path.join(BUNDLED, 'dist'), { recursive: true, force: true });
+fs.mkdirSync(path.join(BUNDLED, 'dist'), { recursive: true });
+fs.writeFileSync(path.join(BUNDLED, 'dist', 'main.js'), `${bundled.code.replace(/\n\/\/# sourceMappingURL=[^\r\n]*\r?\n?$/, '\n')}//# sourceMappingURL=main.js.map\n`);
+fs.writeFileSync(path.join(BUNDLED, 'dist', 'main.js.map'), bundled.map);
+console.log('tests/fixtures/manifest/bundled: dist written');

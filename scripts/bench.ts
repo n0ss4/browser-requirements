@@ -1,13 +1,16 @@
 /**
  * SC-004 benchmark: analyses TypeScript 5.9's lib/typescript.js (9.1 MB of real code), then a minified
- * copy with a source map (Milestone 3, research R20/R21). Downloads the package with `npm pack` into a
- * temp directory; not part of `pnpm test`.
+ * copy with a source map (Milestone 3, research R20/R21), then reads the dependency graph of this
+ * repository's installed node_modules (Milestone 4, research R29). Downloads the package with `npm pack`
+ * into a temp directory; not part of `pnpm test`.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { transform } from 'esbuild';
+import { findConsumerPackage, readDependencies } from '../src/analysis/dependencies.js';
+import { DEFAULT_BROWSERS } from '../src/data/browsers.js';
 import { analyze } from '../src/index.js';
 import { counts } from '../src/model/minimums.js';
 import type { Finding } from '../src/model/types.js';
@@ -85,6 +88,24 @@ try {
   }
   for (const f of mapped.findings.filter((x) => counts(x) && FORBIDDEN.includes(x.name))) {
     console.error(`FAIL: false positive ${f.name} at ${f.location.file}:${f.location.line}`);
+    failed = true;
+  }
+
+  // Inherited manifests: the whole graph of this repository, devDependencies included (quickstart Scenario 18).
+  const repo = path.join(import.meta.dirname, '..');
+  const graphStarted = performance.now();
+  const consumer = findConsumerPackage(repo, ['.']);
+  const graph = consumer ? readDependencies(consumer, DEFAULT_BROWSERS, { includeDev: true, root: repo }).inherited : undefined;
+  const graphDuration = performance.now() - graphStarted;
+  const read = graph ? graph.packages.length + graph.withoutManifest.length + graph.invalid.length : 0;
+  console.log(`
+dependency graph: ${read} packages read (${graph?.packages.length ?? 0} with a manifest, ${graph?.missing.length ?? 0} missing), status ${graph?.status ?? 'no-package-json'}, ${(graphDuration / 1000).toFixed(3)} s`);
+  if (!graph || graph.status !== 'read' || read === 0) {
+    console.error('FAIL: the repository dependency graph was not read (run pnpm install first)');
+    failed = true;
+  }
+  if (graphDuration >= LIMIT_MS) {
+    console.error(`FAIL: reading the dependency graph took ${graphDuration.toFixed(0)} ms (limit ${LIMIT_MS} ms)`);
     failed = true;
   }
   process.exitCode = failed ? 1 : 0;

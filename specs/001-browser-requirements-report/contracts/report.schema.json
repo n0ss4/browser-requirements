@@ -87,7 +87,7 @@
           "type": "array",
           "items": {
             "type": "object", "required": ["package", "manifest", "reason"], "additionalProperties": false,
-            "properties": { "package": { "$ref": "#/$defs/packageName" }, "manifest": { "type": "string" }, "reason": { "type": "string" } }
+            "properties": { "package": { "$ref": "#/$defs/packageName" }, "version": { "type": "string" }, "manifest": { "type": "string" }, "reason": { "type": "string" } }
           }
         },
         "missing": { "type": "array", "items": { "$ref": "#/$defs/packageName" } }

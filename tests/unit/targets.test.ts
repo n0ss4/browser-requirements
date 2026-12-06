@@ -22,7 +22,8 @@ function report(rows: [string, Support | null, string[]][]): Report {
     skipped: [],
     polyfills: [],
     unmapped: [],
-    options: { includePolyfilled: false },
+    options: { includePolyfilled: false, inheritDevDependencies: false },
+    inherited: { status: 'disabled', packages: [], withoutManifest: [], invalid: [], missing: [] },
   };
 }
 
@@ -75,5 +76,34 @@ describe('checkTargets (FR-009)', () => {
     const check = checkTargets(report([['safari', 'unknown', [TO_SORTED]]]), set([{ browser: 'safari', version: '16' }, { browser: 'op_mini', version: 'all' }, { browser: 'firefox', version: '100' }]));
     expect(check.unknown).toEqual(['safari 16', 'op_mini all', 'firefox 100']);
     expect(check.violations).toEqual([]);
+  });
+});
+
+describe('checkTargets with inherited manifests (M4)', () => {
+  function inheritedReport(rows: [string, Support | null, string[]][], packages: { name: string; safari: Support }[]): Report {
+    const r = report(rows);
+    r.inherited = {
+      status: 'read',
+      packages: packages.map((p) => ({
+        package: p.name, version: '2.0.0', manifest: `node_modules/${p.name}/package.json`, used: 'manifest' as const,
+        browsers: { safari: p.safari }, limitedBy: { safari: [TO_SORTED] }, missingBrowsers: [], datasets: {}, analyzed: 'output' as const,
+      })),
+      withoutManifest: [], invalid: [], missing: [],
+    };
+    return r;
+  }
+
+  it('names the package, its version and features when a manifest breaks the target', () => {
+    const r = inheritedReport([['safari', '16', []]], [{ name: 'list-utils', safari: '16' }]);
+    r.findings = [];
+    const check = checkTargets(r, set([{ browser: 'safari', version: '15.4' }]));
+    expect(check.violations).toEqual([{ browser: 'safari', target: '15.4', minimum: '16', features: [], findings: [], packages: [{ package: 'list-utils', version: '2.0.0', features: [TO_SORTED] }] }]);
+  });
+
+  it('lists both code features and packages when both break the target', () => {
+    const r = inheritedReport([['safari', '16', [TO_SORTED]]], [{ name: 'list-utils', safari: '15.4' }, { name: 'ok-lib', safari: '14' }]);
+    const [violation] = checkTargets(r, set([{ browser: 'safari', version: '15' }])).violations;
+    expect(violation!.features).toEqual([AT, TO_SORTED]);
+    expect(violation!.packages).toEqual([{ package: 'list-utils', version: '2.0.0', features: [TO_SORTED] }]);
   });
 });

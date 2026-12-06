@@ -128,6 +128,8 @@ off: a manifest describes the package's own code.
 | plus `analyze` options except `--format`, `--details`, `--no-inherit` and `--inherit-dev-dependencies` | | |
 
 - `--write` and `--check` are mutually exclusive (exit 2). No `package.json` found with either: exit 2.
+- When analysing, locations (`where`) are relative to the directory of the package's `package.json`,
+  wherever the command runs from (manifest-spec §4). `--report` keeps the report's locations as they are.
 - Comparison for `--check` ignores `generator.version` (a tool upgrade alone is not stale) and key order;
   everything else must be equal.
 - Output is deterministic: keys in schema order, browsers in report order, `where` and `suppressions`

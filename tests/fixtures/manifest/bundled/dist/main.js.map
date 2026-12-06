@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../node_modules/lagging-lib/index.js", "../node_modules/shaken-lib/index.js", "../src/main.js"],
+  "sourcesContent": ["export const lastBig = (xs) => xs.findLast((x) => x > 1);\n", "export const double = (x) => x * 2;\nexport const group = (xs) => Object.groupBy(xs, String);\n", "import { lastBig } from 'lagging-lib';\nimport { double } from 'shaken-lib';\n\nexport const result = double(lastBig([1, 2, 3]));\n"],
+  "mappings": "AAAO,IAAMA,EAAWC,GAAOA,EAAG,SAAUC,GAAMA,EAAI,CAAC,ECAhD,IAAMC,EAAUC,GAAMA,EAAI,ECG1B,IAAMC,EAASC,EAAOC,EAAQ,CAAC,EAAG,EAAG,CAAC,CAAC,CAAC",
+  "names": ["lastBig", "xs", "x", "double", "x", "result", "double", "lastBig"]
+}

@@ -1,5 +1,6 @@
 import { featuresForSource, featuresForSpecifier } from '../data/polyfills.js';
 import type { Finding, Location, Polyfill } from '../model/types.js';
+import { packageOf } from './origin.js';
 import type { LoadedMap } from './sourcemaps.js';
 import type { Install, Specifier } from './walk.js';
 
@@ -10,6 +11,11 @@ export function polyfillsFromSources(map: LoadedMap): Polyfill[] {
     const location: Location = { file, line: 1, column: 1 };
     return found ? found.features.map((feature): Polyfill => ({ feature, via: 'package', package: found.package, location })) : [];
   });
+}
+
+/** Names of the packages whose code a build file bundles: those under `node_modules/` among the map's sources (R27). */
+export function packagesFromSources(map: LoadedMap): string[] {
+  return [...new Set(map.sources.flatMap((file) => packageOf(file)?.name ?? []))];
 }
 
 /** Package polyfills imported or required by an analysed file. */

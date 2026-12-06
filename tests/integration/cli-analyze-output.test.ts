@@ -37,3 +37,20 @@ describe('CLI analyze --kind output (contracts/cli.md "Build output")', () => {
     expect(stdout).not.toContain('Unmapped');
   });
 });
+
+describe('CLI analyze --kind output with bundled dependencies (US4-4)', () => {
+  const BUNDLED = path.join(FIXTURES, 'manifest', 'bundled');
+
+  it('warns when the bundled code needs more than its manifest says', () => {
+    const { code, stdout } = run(['analyze', 'dist', '--kind', 'output'], BUNDLED);
+    expect(code).toBe(0);
+    expect(stdout).toContain('Inherited: 1 manifest used, 2 measured in the bundle, 0 dependencies without a manifest');
+    expect(stdout).toContain('⚠ lagging-lib 1.0.0: the bundled code needs Safari 15.4, its manifest says 15 (manifest ignored, analysis used)');
+    expect(stdout).not.toMatch(/⚠ shaken-lib/);
+  });
+
+  it('shows analysis-lower disagreements only with --details', () => {
+    const { stdout } = run(['analyze', 'dist', '--kind', 'output', '--details'], BUNDLED);
+    expect(stdout).toContain('shaken-lib 1.0.0: the bundled code needs no minimum Safari version, its manifest says 17.4 (manifest ignored, analysis used)');
+  });
+});

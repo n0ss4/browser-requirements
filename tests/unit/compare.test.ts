@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { compare } from '../../src/model/compare.js';
 import { formatComparison } from '../../src/output/comparison.js';
-import type { BrowserMinimum, Finding, Report, Support } from '../../src/model/types.js';
+import type { BrowserMinimum, Finding, Inherited, InheritedPackage, Report, Support } from '../../src/model/types.js';
 
 function finding(feature: string, line: number, extra: Partial<Finding> = {}): Finding {
   return { feature, name: feature, location: { file: 'app.js', line, column: 1 }, confidence: 'certain', origin: { type: 'project' }, guarded: false, snippet: '', ...extra };
@@ -20,7 +20,8 @@ function report(rows: [string, Support | null, string[]][], findings: Finding[],
     skipped: [],
     polyfills: [],
     unmapped: [],
-    options: { includePolyfilled },
+    options: { includePolyfilled, inheritDevDependencies: false },
+    inherited: { status: 'disabled', packages: [], withoutManifest: [], invalid: [], missing: [] },
   };
 }
 
@@ -98,5 +99,97 @@ describe('compare (US2-1..3)', () => {
     expect(md).toContain('15.4');
     expect(md).toContain('16');
     expect(md).toContain('app.js:2');
+  });
+});
+
+describe('compare with inherited manifests (research R28)', () => {
+  const AT = 'javascript.builtins.Array.at';
+  type Pkg = { name: string; version?: string; safari: Support | null; features: string[]; disagreements?: InheritedPackage['disagreements']; used?: InheritedPackage['used'] };
+
+  /** A report whose Safari row merges the code minimum (Array.at, 15.4) with the given packages. */
+  function inheritedReport(packages: Pkg[], status: Inherited['status'] = 'read', inheritDevDependencies = false): Report {
+    const r = report([['safari', '15.4', [AT]]], [finding(AT, 1)]);
+    r.options.inheritDevDependencies = inheritDevDependencies;
+    r.inherited = {
+      status,
+      packages: packages.map((p) => ({
+        package: p.name, ...(p.version ? { version: p.version } : {}), manifest: `node_modules/${p.name}/package.json`, used: p.used ?? 'manifest',
+        browsers: { safari: p.safari }, limitedBy: { safari: p.features }, missingBrowsers: [], datasets: {}, analyzed: 'output',
+        ...(p.disagreements ? { disagreements: p.disagreements } : {}),
+      })),
+      withoutManifest: [], invalid: [], missing: [],
+    };
+    if (status !== 'read') return r;
+    const row = r.browsers[0]!;
+    const used = packages.filter((p) => (p.used ?? 'manifest') === 'manifest' && p.safari !== null);
+    const top = used.reduce<Support>((max, p) => (Number(p.safari) > Number(max) ? p.safari! : max), '15.4');
+    row.codeMinimum = '15.4';
+    row.minimum = top;
+    if (top !== '15.4') row.limitedBy = [];
+    row.limitedByPackages = used.filter((p) => Number(p.safari) === Number(top)).map((p) => ({ package: p.name, ...(p.version ? { version: p.version } : {}), features: p.features }));
+    return r;
+  }
+
+  const old = { name: 'list-utils', version: '1.4.0', safari: '15.4', features: [AT] };
+  const upgraded = { name: 'list-utils', version: '2.0.0', safari: '16', features: [TO_SORTED] };
+
+  it('names the dependency upgrade that raises a minimum', () => {
+    const row = compare(inheritedReport([old]), inheritedReport([upgraded])).browsers[0]!;
+    expect(row).toMatchObject({ base: '15.4', head: '16', direction: 'raised', cause: [] });
+    expect(row.inheritedCause).toEqual([{ package: 'list-utils', version: '2.0.0', baseVersion: '1.4.0', minimum: '16', features: [TO_SORTED] }]);
+  });
+
+  it('names a removed dependency that lowers a minimum', () => {
+    const c = compare(inheritedReport([upgraded]), inheritedReport([]));
+    const row = c.browsers[0]!;
+    expect(row).toMatchObject({ base: '16', head: '15.4', direction: 'lowered' });
+    expect(row.inheritedCause).toEqual([{ package: 'list-utils', baseVersion: '2.0.0', minimum: '16', features: [TO_SORTED] }]);
+  });
+
+  it('has no inheritedCause for rows changed by code alone', () => {
+    const head = inheritedReport([old]);
+    head.browsers[0] = { ...head.browsers[0]!, minimum: '16', codeMinimum: '16', limitedBy: [TO_SORTED], limitedByPackages: [] };
+    head.findings.push(finding(TO_SORTED, 2));
+    const row = compare(inheritedReport([old]), head).browsers[0]!;
+    expect(row.direction).toBe('raised');
+    expect(row.inheritedCause).toBeUndefined();
+  });
+
+  it('compares code minimums with a warning when the inheritance differs', () => {
+    for (const [base, head] of [
+      [inheritedReport([], 'not-installed'), inheritedReport([upgraded])],
+      [inheritedReport([upgraded], 'read', false), inheritedReport([upgraded, { name: 'dev', version: '1.0.0', safari: '18', features: [TO_SORTED] }], 'read', true)],
+    ] as const) {
+      const c = compare(base, head);
+      expect(c.changed).toBe(false);
+      expect(c.browsers[0]).toMatchObject({ base: '15.4', head: '15.4', direction: 'unchanged' });
+      expect(c.warnings?.join('\n')).toMatch(/inherit/);
+    }
+  });
+
+  it('warns about a new analysis-higher disagreement', () => {
+    const disagreements = [{ browser: 'safari', manifest: '15', analysis: '15.4', direction: 'analysis-higher' as const }];
+    const lagging = { name: 'lagging-lib', version: '1.0.0', safari: '15', features: [AT], used: 'analysis' as const };
+    const c = compare(inheritedReport([lagging]), inheritedReport([{ ...lagging, disagreements }]));
+    expect(c.warnings).toEqual(['lagging-lib 1.0.0: the bundled code needs Safari 15.4, its manifest says 15']);
+    expect(compare(inheritedReport([{ ...lagging, disagreements }]), inheritedReport([{ ...lagging, disagreements }])).warnings).toBeUndefined();
+  });
+
+  it('compares 1.1.0 reports (no inherited section) as before', () => {
+    const strip = (r: Report) => {
+      const { inherited: _, ...rest } = r;
+      return { ...rest, schemaVersion: '1.1.0', options: { includePolyfilled: false } } as unknown as Report;
+    };
+    const c = compare(strip(base), strip(head));
+    expect(c.browsers.find((b) => b.browser === 'safari')).toMatchObject({ direction: 'raised', cause: [{ feature: TO_SORTED }] });
+    expect(c.warnings).toBeUndefined();
+  });
+
+  it('renders inheritedCause in Markdown and text', () => {
+    const c = compare(inheritedReport([old]), inheritedReport([upgraded]));
+    expect(formatComparison(c, 'markdown')).toContain('`list-utils` 1.4.0 → 2.0.0 (manifest): `Array.prototype.toSorted`');
+    expect(formatComparison(c, 'text')).toContain('list-utils 1.4.0 → 2.0.0 (manifest): Array.prototype.toSorted');
+    const removed = compare(inheritedReport([upgraded]), inheritedReport([]));
+    expect(formatComparison(removed, 'text')).toContain('no longer limited by list-utils 2.0.0 (manifest)');
   });
 });

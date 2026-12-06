@@ -1,5 +1,6 @@
 import { countsIn } from './minimums.js';
-import { REPORT_SCHEMA_VERSION, type Comparison, type Datasets, type Finding, type Report, type Support } from './types.js';
+import { BROWSER_NAMES } from '../data/browsers.js';
+import { REPORT_SCHEMA_VERSION, type BrowserMinimum, type Comparison, type Datasets, type Finding, type InheritedCause, type PackageRef, type Report, type Support } from './types.js';
 import { compareSupport } from './version.js';
 
 type Row = Comparison['browsers'][number];
@@ -38,6 +39,44 @@ function loweredCauses(features: readonly string[], base: Report, head: Report):
 }
 
 const includesPolyfilled = (r: Report) => r.options?.includePolyfilled ?? false;
+const inheritStatus = (r: Report) => r.inherited?.status ?? 'disabled';
+const inheritsDev = (r: Report) => r.options?.inheritDevDependencies ?? false;
+const sameRef = (a: PackageRef, b: PackageRef) => a.package === b.package && a.version === b.version;
+const versionIn = (r: Report, name: string) => r.inherited?.packages.find((p) => p.package === name)?.version;
+
+/**
+ * Inherited manifests explaining a row (research R28): raised, those limiting head that did not limit base
+ * (with the base version); lowered, those limiting base that no longer limit head.
+ */
+function inheritedCauses(direction: 'raised' | 'lowered', b: BrowserMinimum | undefined, h: BrowserMinimum | undefined, base: Report, head: Report): InheritedCause[] {
+  const from = direction === 'raised' ? h : b;
+  const other = direction === 'raised' ? b : h;
+  const then = direction === 'raised' ? base : head;
+  return (from?.limitedByPackages ?? [])
+    .filter((ref) => !(other?.limitedByPackages ?? []).some((o) => sameRef(o, ref)))
+    .map((ref): InheritedCause => {
+      const thenVersion = versionIn(then, ref.package);
+      const [version, baseVersion] = direction === 'raised' ? [ref.version, thenVersion] : [thenVersion, ref.version];
+      return {
+        package: ref.package,
+        ...(version ? { version } : {}),
+        ...(baseVersion && baseVersion !== version ? { baseVersion } : {}),
+        minimum: from?.minimum ?? null,
+        features: [...ref.features],
+      };
+    });
+}
+
+/** Keys of head's analysis-higher disagreements, with their text, that base does not have. */
+function newDisagreements(base: Report, head: Report): string[] {
+  const key = (p: { package: string; version?: string }, d: { browser: string; manifest: Support | null; analysis: Support | null }) => JSON.stringify([p.package, p.version, d.browser, d.manifest, d.analysis]);
+  const known = new Set((base.inherited?.packages ?? []).flatMap((p) => (p.disagreements ?? []).map((d) => key(p, d))));
+  return (head.inherited?.packages ?? []).flatMap((p) =>
+    (p.disagreements ?? [])
+      .filter((d) => d.direction === 'analysis-higher' && !known.has(key(p, d)))
+      .map((d) => `${p.package}${p.version ? ` ${p.version}` : ''}: the bundled code needs ${BROWSER_NAMES[d.browser] ?? d.browser} ${d.analysis ?? 'any'}, its manifest says ${d.manifest ?? 'any'}`),
+  );
+}
 
 /** Compares two reports (US2): per-browser direction and the features that caused it. Pure. */
 export function compare(base: Report, head: Report): Comparison {
@@ -48,24 +87,32 @@ export function compare(base: Report, head: Report): Comparison {
   const baseRows = new Map(base.browsers.map((b) => [b.browser, b]));
   const headRows = new Map(head.browsers.map((b) => [b.browser, b]));
   const ids = [...head.browsers.map((b) => b.browser), ...base.browsers.map((b) => b.browser).filter((id) => !headRows.has(id))];
+  // Different inheritance (e.g. base without node_modules): compare the code alone (research R28).
+  const codeOnly = inheritStatus(base) !== inheritStatus(head) || inheritsDev(base) !== inheritsDev(head);
+  const value = (row: BrowserMinimum | undefined) => (row ? (codeOnly && row.codeMinimum !== undefined ? row.codeMinimum : row.minimum) : null);
   const baseCounting = new Set(base.findings.filter(countsIn(base)).map((f) => f.feature));
   const headCounting = new Set(head.findings.filter(countsIn(head)).map((f) => f.feature));
 
   const browsers = ids.map((browser): Row => {
     const b = baseRows.get(browser);
     const h = headRows.get(browser);
-    const from = b?.minimum ?? null;
-    const to = h?.minimum ?? null;
+    const from = value(b);
+    const to = value(h);
     const diff = order(from, to);
+    const withInherited = (row: Row): Row => {
+      if (codeOnly || row.direction === 'unchanged') return row;
+      const inheritedCause = inheritedCauses(row.direction, b, h, base, head);
+      return inheritedCause.length > 0 ? { ...row, inheritedCause } : row;
+    };
     if (diff < 0) {
       const limiting = h?.limitedBy ?? [];
       const fresh = limiting.filter((id) => !baseCounting.has(id));
-      return { browser, base: from, head: to, direction: 'raised', cause: causes(fresh.length > 0 ? fresh : limiting, head) };
+      return withInherited({ browser, base: from, head: to, direction: 'raised', cause: causes(fresh.length > 0 ? fresh : limiting, head) });
     }
     if (diff > 0) {
       const limiting = b?.limitedBy ?? [];
       const gone = limiting.filter((id) => !headCounting.has(id));
-      return { browser, base: from, head: to, direction: 'lowered', cause: loweredCauses(gone.length > 0 ? gone : limiting, base, head) };
+      return withInherited({ browser, base: from, head: to, direction: 'lowered', cause: loweredCauses(gone.length > 0 ? gone : limiting, base, head) });
     }
     return { browser, base: from, head: to, direction: 'unchanged', cause: [] };
   });
@@ -74,6 +121,12 @@ export function compare(base: Report, head: Report): Comparison {
   if (includesPolyfilled(base) !== includesPolyfilled(head)) {
     warnings.push(`the reports were made with different includePolyfilled options (base ${includesPolyfilled(base)}, head ${includesPolyfilled(head)})`);
   }
+  if (inheritStatus(base) !== inheritStatus(head)) {
+    warnings.push(`the reports inherited dependencies' manifests differently (base ${inheritStatus(base)}, head ${inheritStatus(head)}), so only the code's own minimums were compared; install dependencies in both trees to compare inherited minimums`);
+  } else if (inheritsDev(base) !== inheritsDev(head)) {
+    warnings.push(`the reports were made with different inheritDevDependencies options (base ${inheritsDev(base)}, head ${inheritsDev(head)}), so only the code's own minimums were compared`);
+  }
+  warnings.push(...newDisagreements(base, head));
   const changed = browsers.some((b) => b.direction !== 'unchanged');
   return { schemaVersion: REPORT_SCHEMA_VERSION, changed, browsers, datasets, errors: [], ...(warnings.length > 0 ? { warnings } : {}) };
 }

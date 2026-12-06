@@ -1,5 +1,6 @@
 import { BROWSER_NAMES } from '../data/browsers.js';
-import type { Comparison, Direction, Finding, Support } from '../model/types.js';
+import { byId } from '../data/features.js';
+import type { Comparison, Direction, Finding, InheritedCause, Support } from '../model/types.js';
 
 export const COMPARISON_MARKER = '<!-- browser-requirements:comparison -->';
 const MAX_LOCATIONS = 3;
@@ -24,6 +25,27 @@ export function causeText(cause: Comparison['browsers'][number]['cause'], code: 
     .join('; ');
 }
 
+/**
+ * `list-utils 1.4.0 → 2.0.0 (manifest): Array.prototype.toSorted` for a raised row; a lowered row whose
+ * package no longer limits reads `no longer limited by list-utils 2.0.0 (manifest)` (research R28).
+ */
+export function inheritedCauseText(causes: readonly InheritedCause[], code: (s: string) => string, direction: Direction = 'raised'): string {
+  return causes
+    .map((c) => {
+      const features = c.features.map((id) => code(byId(id)?.name ?? id)).join(', ');
+      const versions = c.baseVersion && c.version ? `${c.baseVersion} → ${c.version}` : (direction === 'lowered' ? c.baseVersion : c.version) ?? '';
+      const label = `${code(c.package)}${versions ? ` ${versions}` : ''} (manifest)`;
+      if (direction === 'lowered' && !(c.baseVersion && c.version)) return `no longer limited by ${label}`;
+      return features ? `${label}: ${features}` : label;
+    })
+    .join('; ');
+}
+
+/** Code causes and inherited causes of a row, joined. */
+function rowCause(b: Comparison['browsers'][number], code: (s: string) => string): string {
+  return [causeText(b.cause, code, b.direction), inheritedCauseText(b.inheritedCause ?? [], code, b.direction)].filter(Boolean).join('; ');
+}
+
 function datasetNote(c: Comparison): string | null {
   const b = c.datasets.base;
   const h = c.datasets.head;
@@ -44,7 +66,7 @@ export function comparisonToMarkdown(c: Comparison): string {
   lines.push('| Browser | Before | After | Cause |', '| --- | --- | --- | --- |');
   for (const b of [...raised, ...lowered]) {
     const arrow = b.direction === 'raised' ? '⬆️' : '⬇️';
-    lines.push(`| ${browserName(b.browser)} | ${formatSupport(b.base)} | ${arrow} **${formatSupport(b.head)}** | ${causeText(b.cause, code, b.direction)} |`);
+    lines.push(`| ${browserName(b.browser)} | ${formatSupport(b.base)} | ${arrow} **${formatSupport(b.head)}** | ${rowCause(b, code)} |`);
   }
   const note = datasetNote(c);
   if (note) lines.push('', `> ${note}`);
@@ -59,7 +81,7 @@ export function comparisonToText(c: Comparison): string {
   if (!c.changed) return '';
   const lines = c.browsers
     .filter((b) => b.direction !== 'unchanged')
-    .map((b) => `${browserName(b.browser)} ${formatSupport(b.base)} → ${formatSupport(b.head)} (${b.direction}${b.direction === 'lowered' ? ': ' : ' by '}${causeText(b.cause, (s) => s, b.direction)})`);
+    .map((b) => `${browserName(b.browser)} ${formatSupport(b.base)} → ${formatSupport(b.head)} (${b.direction}${b.direction === 'lowered' ? ': ' : ' by '}${rowCause(b, (s) => s)})`);
   const note = datasetNote(c);
   if (note) lines.push(note);
   for (const warning of c.warnings ?? []) lines.push(`Note: ${warning}`);

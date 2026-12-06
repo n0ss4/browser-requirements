@@ -235,7 +235,7 @@ One dependency with a valid manifest (R25–R27).
 | `status` | `read` \| `disabled` \| `no-package-json` \| `not-installed` | R25 |
 | `packages` | InheritedPackage[] | sorted by package |
 | `withoutManifest` | string[] | resolved packages without `browserRequirements`, sorted |
-| `invalid` | `{ package, manifest, reason }[]` | manifests that failed validation; never used |
+| `invalid` | `{ package, version?, manifest, reason }[]` | manifests that failed validation; never used |
 | `missing` | string[] | declared, non-optional dependencies that do not resolve |
 
 ## BrowserMinimum (changed)
