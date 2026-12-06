@@ -1,0 +1,28 @@
+# browser-requirements documentation
+
+New here? Start with **[Getting started](getting-started.md)**.
+
+## Guides
+
+1. [Getting started](getting-started.md): install, run your first analysis, understand the answer.
+2. [Reading the report](reading-the-report.md): what each part of the text output means, the terms
+   used (*probable*, *guarded*, *polyfilled*…), and the JSON report format.
+3. [Analysing your build](build-output.md): run on what you ship, with source maps, dependency names and
+   polyfill detection. Includes setup for Vite, webpack, esbuild, Rollup, Next.js and tsc.
+4. [CI and pull requests](ci.md): comment on pull requests with the GitHub Action, fail builds when
+   targets are exceeded, and use it on GitLab or any other CI.
+5. [Configuration](configuration.md): `browser-requirements.config.json`, where targets come from, and
+   how to ignore files or findings.
+
+## Reference
+
+- [CLI reference](cli.md): `analyze`, `compare`, `check`, every option, exit codes, environment variables.
+- [Library API](api.md): `analyze()`, `compare()`, `checkTargets()` and friends, with examples.
+- JSON schemas: [report](../schemas/report-1.json), [comparison](../schemas/comparison-1.json),
+  [configuration](../schemas/config-1.json).
+
+## More
+
+- [Recipes](recipes.md): short, copy-pasteable answers to common tasks.
+- [How it works](how-it-works.md): detection, confidence levels, data sources, known limitations and FAQ.
+- [Vision](VISION.md): where the project is heading.
