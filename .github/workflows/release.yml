@@ -1,16 +1,25 @@
 name: Release
 
-# Stages the package on npm when a GitHub release is published (tag vX.Y.Z; release-please creates it as
-# a draft when its release pull request is merged, see release-please.yml), using npm trusted
-# publishing (OIDC, no stored token) with provenance. A maintainer approves the staged version with 2FA
-# on npmjs.com (Staged Packages), which makes it public. Then moves the major tag (v0) used by the Action.
+# A release, from a version tag: release-please pushes vX.Y.Z when its release pull request is merged
+# (see release-please.yml), which starts this workflow. It runs the checks, stages the package on npm
+# using trusted publishing (OIDC, no stored token) with provenance, publishes the draft release
+# release-please left with the changelog's notes, and moves the major tag (v0) used by the Action.
+# A maintainer approves the staged version with 2FA on npmjs.com (Staged Packages), which makes it public.
+#
+# workflow_dispatch runs it for a tag that already exists, for example one pushed before this workflow
+# changed.
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to release, e.g. v0.3.0
+        required: true
 
 permissions:
-  contents: write # move the major tag
+  contents: write # publish the release and move the major tag
   id-token: write # npm trusted publishing and provenance
 
 concurrency:
@@ -21,8 +30,12 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     environment: npm
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
@@ -31,8 +44,6 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - name: Check that the tag matches package.json
-        env:
-          TAG: ${{ github.event.release.tag_name }}
         run: |
           version=$(node -p "require('./package.json').version")
           if [ "$TAG" != "v$version" ]; then
@@ -46,8 +57,6 @@ jobs:
       - run: pnpm build
 
       - name: Stage on npm (approve with 2FA on npmjs.com to publish)
-        env:
-          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           npm install -g npm@latest
           name=$(node -p "require('./package.json').name")
@@ -57,14 +66,25 @@ jobs:
             echo "::notice::$name@$version is already on npm; skipping publish"
             exit 0
           fi
-          if [ "$PRERELEASE" = "true" ]; then tag=next; else tag=latest; fi
+          # A version with a pre-release part (1.0.0-rc.1) goes to the "next" dist-tag.
+          case "$version" in *-*) tag=next ;; *) tag=latest ;; esac
           npm stage publish --provenance --access public --tag "$tag"
           echo "::notice::$name@$version is staged; approve it at https://www.npmjs.com/settings/~/staged-packages"
 
-      - name: Move the major tag
-        if: ${{ !github.event.release.prerelease }}
+      - name: Publish the release
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+        # release-please leaves a draft with the changelog's notes. A tag pushed by hand has no draft.
+        run: |
+          case "${TAG#v}" in *-*) latest=--prerelease ;; *) latest=--latest ;; esac
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false "$latest"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "$latest"
+          fi
+
+      - name: Move the major tag
+        if: ${{ !contains(env.TAG, '-') }}
         run: |
           major="${TAG%%.*}"
           git tag -f "$major" "$TAG"
