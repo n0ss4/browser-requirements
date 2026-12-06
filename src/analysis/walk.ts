@@ -17,12 +17,17 @@ const SKIP_KEYS = new Set([
 ]);
 const TYPE_ONLY = new Set(['TSInterfaceDeclaration', 'TSTypeAliasDeclaration', 'TSDeclareFunction', 'TSTypeAnnotation', 'TSEnumDeclaration']);
 const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
-const SNIPPET_MAX = 120;
+export const SNIPPET_MAX = 120;
 const COMPARISONS = new Set(['<', '>', '<=', '>=', '==', '===', '!=', '!==']);
 
 /** Reading a property only to compare it never throws when it is missing: that is detection (research R6, R7). */
 const isComparedRead = (node: AstNode, parent: AstNode | null) =>
   parent?.type === 'BinaryExpression' && COMPARISONS.has(parent.operator) && (parent.left === node || parent.right === node);
+
+export interface AnalyzeSourceOptions {
+  /** `output` enables the build-output confidence rule (FR-005, research R20). Default `source`. */
+  kind?: 'source' | 'output';
+}
 
 export interface FileAnalysis {
   findings: Finding[];
@@ -31,7 +36,7 @@ export interface FileAnalysis {
 }
 
 /** Parses one file and returns its findings (unsorted). Files with syntax errors yield no findings. */
-export function analyzeSource(file: string, code: string): FileAnalysis {
+export function analyzeSource(file: string, code: string, options: AnalyzeSourceOptions = {}): FileAnalysis {
   const parsed = parseFile(file, code);
   if (parsed.errors.length > 0) return { findings: [], errors: parsed.errors, parsed };
 
@@ -39,6 +44,7 @@ export function analyzeSource(file: string, code: string): FileAnalysis {
   const findings: Finding[] = [];
   const ctx: WalkContext = {
     file,
+    kind: options.kind ?? 'source',
     globals,
     declarationCounts,
     receivers: new Map(),

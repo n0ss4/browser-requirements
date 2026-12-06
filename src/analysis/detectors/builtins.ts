@@ -53,7 +53,13 @@ function earliest(candidates: readonly Feature[]): Feature {
   return [...candidates].sort((a, b) => compareSupport(score(a), score(b)) || (a.id < b.id ? -1 : 1))[0]!;
 }
 
-/** `receiver.member(...)`: certain when the receiver type is known locally, otherwise probable. */
+/** Owners whose methods mirror each other count as one built-in (research R20). */
+const family = (owner: string | undefined) => (owner === 'TypedArray' ? 'Array' : owner);
+
+/**
+ * `receiver.member(...)`: certain when the receiver type is known locally, otherwise probable. In build
+ * output, an unknown receiver is certain when every candidate owner is in one family (FR-005, R20).
+ */
 export function detectInstanceCall(member: AstNode, object: AstNode, property: string, ctx: WalkContext): void {
   const candidates = instanceMembers(property);
   if (candidates.length === 0) return;
@@ -64,5 +70,6 @@ export function detectInstanceCall(member: AstNode, object: AstNode, property: s
     if (match) ctx.report(match, member, 'certain', property);
     return;
   }
-  ctx.report(earliest(candidates), member, 'probable', property);
+  const oneFamily = new Set(candidates.map((c) => family(c.owner))).size === 1;
+  ctx.report(earliest(candidates), member, ctx.kind === 'output' && oneFamily ? 'certain' : 'probable', property);
 }

@@ -1,0 +1,137 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FlattenMap, originalPositionFor, type SectionedSourceMapInput, type TraceMap } from '@jridgewell/trace-mapping';
+import type { Location, UnmappedFile } from '../model/types.js';
+
+/** A decoded source map with its sources normalized to root-relative POSIX paths (research R17). */
+export interface LoadedMap {
+  trace: TraceMap;
+  /** Normalized path of each entry of the map's `sources`, same order. */
+  sources: string[];
+  /** trace-mapping's resolved source URL (what `originalPositionFor` returns) → normalized path. */
+  byResolved: Map<string, string>;
+  /** Original content per normalized source path, from `sourcesContent`. */
+  contents: Map<string, string[]>;
+}
+
+export type MapResult = { map: LoadedMap } | { unmapped: UnmappedFile };
+
+// The last sourceMappingURL comment wins (bundlers may concatenate files that carry their own).
+const URL_COMMENT = /\/\/[#@][ \t]+sourceMappingURL=([^\s'"]+)[ \t]*$/gm;
+const DATA_URL = /^data:application\/json(?:;charset=[^;,]+)?;base64,(.*)$/i;
+const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+const toPosix = (p: string) => p.split(path.sep).join('/');
+const relativeTo = (root: string, absolute: string) => toPosix(path.relative(root, absolute)) || '.';
+
+function lastMappingUrl(code: string): string | undefined {
+  let url: string | undefined;
+  for (const match of code.matchAll(URL_COMMENT)) url = match[1];
+  return url;
+}
+
+/** Closest ancestor of `dir` with a package.json (the bundler's project directory), else `root`. */
+function projectDir(dir: string, root: string): string {
+  for (let current = dir; ; current = path.dirname(current)) {
+    if (fs.existsSync(path.join(current, 'package.json'))) return current;
+    if (path.dirname(current) === current) return root;
+  }
+}
+
+export interface NormalizeContext {
+  /** Absolute directory of the map (or of the file, for inline maps). */
+  mapDir: string;
+  /** Absolute analysis root. */
+  root: string;
+  sourceRoot?: string;
+}
+
+/**
+ * Turns an entry of a map's `sources` into a root-relative POSIX path. Webpack-style URLs
+ * (`webpack://name/./src/a.ts`) are relative to the bundler's project directory, others to the map.
+ */
+export function normalizeSource(source: string, ctx: NormalizeContext): string {
+  if (source.startsWith('file://')) return relativeTo(ctx.root, fileURLToPath(source));
+  if (SCHEME.test(source)) {
+    const rest = source.replace(SCHEME, '').replace(/^[^/]*\//, '').replace(/^(\.\/)+/, '');
+    return relativeTo(ctx.root, path.resolve(projectDir(ctx.mapDir, ctx.root), rest));
+  }
+  if (path.isAbsolute(source)) return relativeTo(ctx.root, source);
+  const withRoot = ctx.sourceRoot ? path.join(ctx.sourceRoot, source) : source;
+  return relativeTo(ctx.root, path.resolve(ctx.mapDir, withRoot));
+}
+
+function decode(json: string, mapDir: string, root: string): LoadedMap {
+  const raw = JSON.parse(json) as { version?: unknown; sources?: unknown; sourceRoot?: unknown; sourcesContent?: unknown; sections?: unknown };
+  if (raw.version !== 3) throw new Error(`unsupported source map version ${JSON.stringify(raw.version)}`);
+  // Sources are resolved here, not by trace-mapping, so that paths follow research R17.
+  // FlattenMap also accepts indexed (sectioned) maps and returns a regular TraceMap.
+  const sourceRoot = typeof raw.sourceRoot === 'string' && raw.sourceRoot !== '' ? raw.sourceRoot : undefined;
+  const trace = FlattenMap({ ...raw, sourceRoot: undefined } as SectionedSourceMapInput);
+  const sources = trace.sources.map((s) => normalizeSource(s ?? '', { mapDir, root, ...(sourceRoot ? { sourceRoot } : {}) }));
+  const byResolved = new Map<string, string>();
+  trace.resolvedSources.forEach((resolved, i) => byResolved.set(resolved, sources[i]!));
+  const contents = new Map<string, string[]>();
+  trace.sourcesContent?.forEach((content, i) => {
+    if (typeof content === 'string') contents.set(sources[i]!, content.split(/\r?\n/));
+  });
+  return { trace, sources, byResolved, contents };
+}
+
+/** Finds and decodes the source map of a build file (research R16). `file` is root-relative. */
+export function loadSourceMap(file: string, code: string, root: string): MapResult {
+  const absolute = path.resolve(root, file);
+  const fileDir = path.dirname(absolute);
+  const url = lastMappingUrl(code);
+
+  let json: string;
+  let mapDir = fileDir;
+  if (url === undefined) {
+    const adjacent = `${absolute}.map`;
+    if (!fs.existsSync(adjacent)) return { unmapped: { file, reason: 'no-source-map' } };
+    json = fs.readFileSync(adjacent, 'utf8');
+  } else if (url.startsWith('data:')) {
+    const data = DATA_URL.exec(url);
+    if (!data) return { unmapped: { file, reason: 'invalid-source-map', detail: 'unsupported data: URL' } };
+    json = Buffer.from(data[1]!, 'base64').toString('utf8');
+  } else if (SCHEME.test(url) && !url.startsWith('file://')) {
+    // Remote maps are never fetched: analysis runs offline (FR-019).
+    return { unmapped: { file, reason: 'source-map-not-found', detail: url } };
+  } else {
+    let mapFile: string;
+    try {
+      mapFile = url.startsWith('file://') ? fileURLToPath(url) : path.resolve(fileDir, decodeURIComponent(url));
+    } catch {
+      return { unmapped: { file, reason: 'source-map-not-found', detail: url } };
+    }
+    if (!fs.existsSync(mapFile)) return { unmapped: { file, reason: 'source-map-not-found', detail: relativeTo(root, mapFile) } };
+    json = fs.readFileSync(mapFile, 'utf8');
+    mapDir = path.dirname(mapFile);
+  }
+
+  try {
+    return { map: decode(json, mapDir, root) };
+  } catch (error) {
+    return { unmapped: { file, reason: 'invalid-source-map', detail: (error as Error).message } };
+  }
+}
+
+/** Original position of a 1-based generated position, or null when it maps to no source. */
+export function mapPosition(map: LoadedMap, line: number, column: number): Location | null {
+  const original = originalPositionFor(map.trace, { line, column: column - 1 });
+  if (original.source === null || original.line === null || original.column === null) return null;
+  const file = map.byResolved.get(original.source);
+  if (file === undefined) return null;
+  return { file, line: original.line, column: original.column + 1 };
+}
+
+/** Full text of an original source from `sourcesContent`, if the map embeds it. */
+export function sourceText(map: LoadedMap, file: string): string | undefined {
+  return map.contents.get(file)?.join('\n');
+}
+
+/** A line of an original source from `sourcesContent`, if the map embeds it. */
+export function sourceLine(map: LoadedMap, file: string, line: number): string | undefined {
+  return map.contents.get(file)?.[line - 1];
+}
