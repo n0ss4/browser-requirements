@@ -45,6 +45,8 @@ with exit code `2` and a message saying what is wrong.
 | `ignore` | string[] | | Files and folders to skip. `--ignore` adds to it. |
 | `includePolyfilled` | boolean | `false` | Count polyfilled features toward the minimums. `--include-polyfilled` turns it on. |
 | `suppressions` | object[] | | Findings to ignore, each with a reason. See [below](#ignoring-findings). |
+| `inherit` | boolean | `true` | Merge the [compatibility manifests](manifests.md) of your dependencies. `--no-inherit` turns it off. |
+| `inheritDevDependencies` | boolean | `false` | Also follow `devDependencies` when inheriting, for apps that bundle libraries listed there. `--inherit-dev-dependencies` turns it on. |
 
 ### Browser ids
 

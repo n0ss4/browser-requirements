@@ -36,6 +36,8 @@ code need?** Then it keeps that answer up to date on every pull request.
 - **A CI gate**: fail the build when the code needs more than the browsers you support.
 - **Analysis of what ships**: build output with source maps, findings blamed on the right npm package,
   and polyfills recognized so they don't count.
+- **Requirements that travel with packages**: libraries publish their minimums in `package.json`
+  (`browserRequirements`, like `engines.node`), and apps inherit them from their dependencies.
 - **Honest results**: feature checks (`if (navigator.share)`) never raise a minimum, uncertain findings
   are labelled *probable*, and nothing is dropped silently.
 - **Offline and reproducible**: data from MDN browser-compat-data and web-features ships with the
@@ -66,6 +68,7 @@ npm install --save-dev browser-requirements
 | [Analysing your build](docs/build-output.md) | Source maps, dependencies, polyfills, bundler setup |
 | [CI and pull requests](docs/ci.md) | GitHub Action, target gates, other CI systems |
 | [Configuration](docs/configuration.md) | Config file, targets, ignoring findings |
+| [Publishing and inheriting requirements](docs/manifests.md) | The compatibility manifest, for libraries and apps ([specification](docs/manifest-spec.md)) |
 | [CLI reference](docs/cli.md) | All commands, options and exit codes |
 | [Library API](docs/api.md) | Using it from JavaScript or TypeScript |
 | [Recipes](docs/recipes.md) | Short answers to common tasks |
@@ -84,9 +87,9 @@ They work well together: use this tool to choose your targets, and a linter to e
 
 ## Status
 
-Version 0.2. JavaScript and TypeScript (including JSX/TSX), source and build output. CSS and HTML
-features are not analysed yet. Next up: libraries publishing their requirements so apps inherit them,
-like `engines.node` for browsers. See [docs/VISION.md](docs/VISION.md).
+Version 0.3. JavaScript and TypeScript (including JSX/TSX), source and build output, and compatibility
+manifests published by libraries and inherited by apps. CSS and HTML features are not analysed yet. See
+[docs/VISION.md](docs/VISION.md) for what comes next.
 
 ## Contributing
 
