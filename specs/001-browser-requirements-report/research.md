@@ -162,3 +162,138 @@ oxlint 1.96.0, @typescript-eslint/scope-manager 8.74.0, eslint-scope 9.1.2) on:
   without a reason is a configuration error (exit code 2). Suppressed findings stay in the report.
 - **Rationale**: FR-010; reasons are mandatory (constitution IV). The `package.json` key
   `browserRequirements` is reserved for the future manifest (US4), so configuration does not use it.
+
+---
+
+# Milestone 3: User Story 3 (analyze what ships)
+
+**Date**: 2026-12-06. Spike run on a fixture app (TypeScript source using optional chaining, `toSorted`
+and `findLast`; dependencies `date-fns@3` and `core-js@3` with `import 'core-js/actual/array/to-sorted'`),
+bundled with esbuild 0.25 (`--bundle --minify --sourcemap --target=es2019`), and probed with
+@jridgewell/trace-mapping 0.3.31 and core-js-compat 3.51.0. Clarifications of 2026-12-06 apply.
+
+Spike results:
+
+- Optional chaining is gone from the output (lowered); nothing in the tool is needed for acceptance
+  scenario 1 beyond analysing the output.
+- The map lists 92 sources with `sourcesContent`; dependency sources appear as
+  `../node_modules/date-fns/max.mjs`, project sources as `../src/main.ts`, and the included polyfill as
+  `../node_modules/core-js/modules/es.array.to-sorted.js`.
+- `originalPositionFor` maps `toSorted(` at generated `1:19265` back to `src/main.ts:4:41` (sources resolved
+  relative to the map file).
+- core-js-compat lists 544 module names (`es.array.to-sorted`, `es.object.group-by`,
+  `web.structured-clone`, …), enough to map core-js modules to BCD keys without a hand-written table.
+- Of 240 built-in instance method names in the generated data, 187 belong to a single owner, 11 only to
+  `Array` and `TypedArray` (`toSorted`, `findLast`, `toReversed`, `with`, …, with identical support data),
+  and 42 are shared across unrelated owners (`at`, `includes`, `indexOf`, `slice`, `get`, `has`, …).
+
+## R15. Source map library
+
+- **Decision**: `@jridgewell/trace-mapping` as a runtime dependency.
+- **Rationale**: synchronous, small, fast decoding (used by Babel, Vite, esbuild's ecosystem); supports
+  indexed (sectioned) maps; `originalPositionFor` gives source, line, column and keeps `sourcesContent`.
+  Synchronous fits the current per-file sequential pipeline (R10).
+- **Alternatives considered**: `source-map` 0.7 (async WebAssembly init, heavier); `source-map-js`
+  (slower on large maps, no sectioned maps); writing a VLQ decoder (reinvention, SC-006).
+
+## R16. Finding a file's source map (FR-012)
+
+- **Decision**: only in `--kind output`. For each analysed file, in order:
+  1. the last `//# sourceMappingURL=` (or legacy `//@`) comment: a `data:application/json;base64,` URL is
+     decoded inline; any other value is resolved relative to the file;
+  2. if there is no comment, `<file>.map` next to the file (covers webpack `hidden-source-map`).
+  Outcomes recorded per file: `mapped`, or unmapped with reason `no-source-map` (no comment, no adjacent
+  map), `source-map-not-found` (comment points to a missing file) or `invalid-source-map` (unreadable JSON,
+  not version 3, or decoding fails). Unmapped files are still analysed (Clarification Q3). `.map` files are
+  never analysed themselves; remote (`http:`) URLs are treated as `source-map-not-found` (offline, FR-019).
+- **Rationale**: matches what bundlers emit (esbuild, Rollup/Vite, webpack, Parcel, tsc).
+
+## R17. Mapping locations
+
+- **Decision**: map each finding's generated position (1-based column converted to 0-based) with
+  `originalPositionFor` (greatest lower bound on the same line).
+  - Mapped: `location` becomes the original position; the generated position is kept in a new optional
+    `generated` field. Source paths are normalized: strip `webpack://<name>/` and similar `<scheme>://`
+    prefixes and a leading `./`, resolve against `sourceRoot` and the map's directory, then make relative to
+    the analysis root with POSIX separators (paths may start with `../`; never absolute).
+  - The `snippet` comes from `sourcesContent` at the original line when present, otherwise from the
+    generated line.
+  - A position in a mapped file that maps to no source (bundler runtime helpers) keeps its generated
+    location with origin `unknown`; it does not add a file-level warning.
+  - Inline suppressions (R14) are also read from `sourcesContent` for original sources that received at
+    least one finding (bundles usually strip comments). Config suppression `files` globs match the
+    original path.
+- **Rationale**: Principle I/II (locations users can act on); deterministic paths (FR-019).
+
+## R18. Dependency attribution
+
+- **Decision**: a mapped finding's origin is `dependency` when its original path contains a
+  `node_modules/` segment. The package name is the segment after the **last** `node_modules/`
+  (two segments when it starts with `@`), which also handles pnpm's
+  `node_modules/.pnpm/pkg@1.2.3/node_modules/pkg/...`. The version is read from
+  `<path up to the package>/package.json` resolved on disk, when it exists and has a `version`; otherwise
+  it is omitted (Clarification Q4). Other mapped paths are `project`; unmapped files and unmapped
+  positions are `unknown` (Clarification Q3, never guessed).
+- **Rationale**: the path in the source map is the only reliable signal; reading the installed
+  `package.json` gives the version without needing a lockfile parser.
+- **Alternatives considered**: lockfile parsing (three formats, and the lockfile may disagree with the
+  bundled copy); guessing from bundler module comments (rejected by Clarification Q3).
+
+## R19. Polyfill recognition (FR-013, Clarifications Q1 and Q5)
+
+- **Decision**: a feature is polyfilled for the whole analysis when either source finds it:
+  - **Known package** (`via: "package"`): at generation time, `scripts/generate-data.ts` builds a
+    `polyfills` table in `features.json` mapping module paths to feature ids:
+    - core-js: every `es.*` / `web.*` module from `core-js-compat/modules` (devDependency) converted to a
+      BCD key (`es.array.to-sorted` → `javascript.builtins.Array.toSorted`, `es.object.group-by` →
+      `javascript.builtins.Object.groupBy`, `es.typed-array.*` → `TypedArray`, `web.structured-clone` →
+      `api.structuredClone`); modules that match no BCD key are dropped. Entry points
+      (`core-js/actual/array/to-sorted`, `core-js/stable/object/group-by`) map the same way; whole-package
+      entries (`core-js`, `core-js/stable`, `core-js/actual`, `core-js/full`) cover every mapped module.
+    - es-shims: package names equal to the lower-cased member path (`array.prototype.tosorted`,
+      `object.groupby`, `string.prototype.replaceall`), generated from the built-in features.
+    - a short reviewed list of single-feature packages: `whatwg-fetch` → `api.fetch`,
+      `@ungap/structured-clone` → `api.structuredClone`, `abortcontroller-polyfill` →
+      `api.AbortController`, `intersection-observer` → `api.IntersectionObserver`,
+      `resize-observer-polyfill` → `api.ResizeObserver`, `url-polyfill` → `api.URL`.
+    Packages are recognized from (a) the `sources` of every source map in the analysis and (b) import and
+    `require` specifiers (static `import`, side-effect `import '…'`, `require('…')`) in analysed files.
+  - **Install pattern** (`via: "pattern"`): an AST pattern that installs a built-in or global feature
+    when missing: an assignment to the feature's path inside the falsy branch of a guard on the same path
+    (`if (!X.m) X.m = …`, `if (!('m' in X)) …`, `if (typeof X.m !== 'function') …`), `X.m || (X.m = …)`,
+    `X.m ||= …`, `X.m = X.m || …`; or `Object.defineProperty` / `Reflect.defineProperty` /
+    `Object.defineProperties` on `X` or `X.prototype` with a literal key `m`. Paths may be rooted at
+    `globalThis`, `window` or `self`. Unconditional plain assignments are not installs.
+  - Each polyfill records the feature, `via`, the package (for `package`) and the location where it was
+    found (the import, or the first mapped source of the package, or the pattern).
+  - Findings of a polyfilled feature are marked `polyfilled` and do not count toward minimums, unless the
+    user sets `includePolyfilled` (CLI `--include-polyfilled`), which keeps the default required by FR-013
+    ("by default") reversible.
+- **Rationale**: core-js installs features through an internal export helper that no AST pattern
+  recognizes, so package recognition is essential; patterns cover hand-written polyfills. Deriving the
+  core-js and es-shims tables from data keeps the hand-written part to six entries (constitution III
+  allows code→dataset mappings).
+- **Alternatives considered**: per-file polyfill scope (rejected by Clarification Q5); user-declared
+  polyfills only (rejected by Clarification Q1); running the polyfills (not static, not offline-safe).
+
+## R20. Unique method names in build output (FR-005 exception, Clarification Q2)
+
+- **Decision**: in `--kind output`, an instance call with an unknown receiver is **certain** when all
+  candidate owners for the method name belong to one family. Families: `{Array, TypedArray}`
+  (TypedArray's methods mirror Array's, and the spike found identical support data); every other owner
+  is its own family. The finding is attributed to the candidate with the earliest support, as for probable
+  findings today (R5). Names shared across families stay **probable**. Source analysis is unchanged.
+- **Rationale**: without this, `toSorted` and `findLast`, the clarification's own examples, would stay
+  probable because BCD lists them on both Array and TypedArray. 198 of 240 names become eligible; the 42
+  shared names (`at`, `includes`, `get`, `has`, …) are the ones most likely to collide with user code.
+- **Risk and check**: the SC-004 benchmark on minified typescript.js must report the new certain findings
+  and their effect on the minimums; a regression test pins the result. A false certain from a user method
+  with a built-in name (spec Edge Cases) can be suppressed.
+
+## R21. Performance and memory for maps
+
+- **Decision**: load and decode a map only for files analysed in output mode, after parsing succeeds;
+  drop the `TraceMap` with the AST after each file (R10). Package versions are cached per package
+  directory for the run. Polyfill detection from map `sources` is a string scan, independent of decoding.
+- **Rationale**: SC-004 (10 MB output < 60 s); typical maps are 3–5× the output size and decode in well
+  under a second with trace-mapping.

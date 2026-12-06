@@ -27,6 +27,24 @@ Computes the minimum browser requirements of the given files or directories (def
 | `--config <file>` | `browser-requirements.config.json` in the root, if present | Configuration file ([config.schema.json](config.schema.json)) |
 | `--ignore <glob>` | — | Extra ignore globs (repeatable); `node_modules` and `.git` are always ignored in `source` mode |
 | `--details` | off | Text format only: show the next limiting features and all findings per browser |
+| `--include-polyfilled` | off (config `includePolyfilled`) | Count features covered by a recognized polyfill (M3, FR-013) |
+
+### Build output (`--kind output`, Milestone 3)
+
+- Source maps are used automatically (research R16): `sourceMappingURL` comment (file or inline `data:`
+  URL), else `<file>.map`. Remote URLs are never fetched.
+- Mapped findings show the original location; dependency findings name the package (and version when
+  installed). The text table's "Where" column reads `src/list/sort.ts:3:10` for project code and
+  `node_modules/date-fns/max.mjs:12:3 (date-fns 3.6.0)` for dependencies.
+- Files without a usable map are analysed anyway and listed after the table:
+
+  ```text
+  Unmapped: 1 file analysed without a source map (findings shown at build locations, origin unknown)
+    dist/vendor.js  source-map-not-found (vendor.js.map)
+  ```
+
+- The summary line adds `Polyfilled: N`; `--details` lists each polyfill with how it was recognized
+  (`core-js` package, or install pattern at `src/polyfills.ts:4:1`).
 
 Text output (example):
 
