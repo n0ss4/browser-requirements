@@ -1,0 +1,173 @@
+# Research: Build Tool Integrations
+
+Decisions for [plan.md](plan.md). Versions checked on 2026-12-06: Vite 8.4 (bundles with Rolldown 1.x),
+Rollup 4.70, Rolldown 1.4, webpack 5.113, Rspack 2.3, esbuild 0.28, Next.js 16.5, Nuxt 4.7,
+SvelteKit 3.5, Astro 7.4, Angular (`@angular/build`) 22.3, React Router 8.5, unplugin 3.7.
+
+Items marked **spike** are decided, but the first implementation task must confirm them on a fixture
+before the rest is built on them.
+
+## R1. One engine path for disk and memory
+
+- **Decision**: split `analyze()` into three internal steps: *collect units* (file name, code, optional
+  source-map JSON and its directory), *analyse units* (the current per-file loop, unchanged), *assemble the
+  report*. `analyze()` collects units from disk; a new public `analyzeOutput()` receives units from a build
+  tool. `loadSourceMap()` is split into *locate* (disk lookup, as today) and *decode* (`decode(json, mapDir,
+  root)`, already a separate function), so an in-memory map goes through the same normalization.
+- **Rationale**: FR-003 asks for results identical to `analyze --kind output`. Sharing every step after
+  "read the bytes" makes that true by construction, and the equivalence test (SC-002) only guards the
+  collection step.
+- **Alternatives considered**: writing chunks and maps to a temporary directory and calling `analyze()`
+  (doubles I/O on large builds, and paths in the report would point at the temp directory); a second,
+  bundler-specific analysis loop (would drift from the CLI).
+
+## R2. Unit paths and the analysis root
+
+- **Decision**: the root is the build's project directory (Vite/Rollup: `config.root` or `process.cwd()`;
+  webpack/Rspack: `compiler.context`; esbuild: `absWorkingDir` or `process.cwd()`). Each chunk's file name
+  is its output path made relative to that root (`dist/assets/index-3f2a.js`), and its map directory is the
+  directory the map would be written to. Units are sorted by file name.
+- **Rationale**: the report then matches running `browser-requirements analyze dist --kind output` from the
+  project directory, byte for byte except `analyzed.build` (R9). Source paths in maps resolve exactly as
+  they do from disk (research 001, R17).
+
+## R3. Hand-written hosts, not unplugin
+
+- **Decision**: three small hosts sharing one core: a **Rollup-API plugin** (Rollup, Vite, Rolldown), a
+  **webpack-API plugin** (webpack and Rspack, which implement the same `Compiler`/`Compilation` hooks), and
+  an **esbuild plugin**. No bundler is a runtime dependency: hosts receive the bundler through its API
+  objects (`compiler.webpack` / `compiler.rspack`), and bundlers are optional peer dependencies used for
+  types only.
+- **Rationale**: the work happens at the *output* stage (final chunks and maps), where every bundler's API
+  is different; unplugin's shared hooks cover the *transform* stage and would only route us to the same
+  bundler-specific escape hatches, while adding a runtime dependency. Rollup's plugin interface already
+  covers three hosts, and webpack's covers two.
+- **Alternatives considered**: unplugin (see above; reconsider if more hosts such as Farm are requested);
+  one package per bundler (more releases to keep in sync with the engine; spec assumption says one package).
+
+## R4. Source maps the build does not emit (FR-002)
+
+- **Rollup / Vite / Rolldown** (**spike**): in `outputOptions`, when `sourcemap` is off, set it to
+  `'hidden'` and remember that we did. In `generateBundle`, read `chunk.code` and `chunk.map` for each
+  chunk, then `delete bundle[name + '.map']` for the map assets we caused. `'hidden'` adds no
+  `sourceMappingURL` comment, so emitted code is unchanged. Must be confirmed for Rolldown (Vite 8), which
+  emits map assets the same way as Rollup ≥ 3 according to its docs.
+- **webpack / Rspack**: when `devtool` is off, apply `SourceMapDevToolPlugin({ filename: '[file].map',
+  append: false })` from `compiler.webpack`/`compiler.rspack`. In `processAssets` at
+  `PROCESS_ASSETS_STAGE_ANALYSE` (after dev tooling, before reporting), read each JS asset and its map,
+  analyse, then delete the map assets we added.
+- **esbuild**: when `sourcemap` is off, set `initialOptions.sourcemap = 'external'` (no comment). With
+  `write: false`, read `result.outputFiles` and remove the map entries we caused; with `write: true`, set
+  `metafile: true`, read outputs and maps from disk in `onEnd`, and delete the map files we caused after
+  the analysis.
+- **Rationale**: maps are the only way to report original locations and attribute dependencies (constitution
+  II). Generating them costs build time, which SC-003 budgets for.
+- **Alternatives considered**: analysing without maps when the build has none (every finding would have
+  origin `unknown`, which defeats US1 scenario 2); forcing visible maps (would deploy files the team
+  decided not to ship).
+
+## R5. Which outputs are browser-facing (FR-015)
+
+- **Decision**:
+  - Vite: analyse only environments whose `consumer` is `'client'` (Vite environment API); skip SSR
+    environments. Nuxt, SvelteKit, Astro and React Router all build their client through such an environment.
+  - Rollup / Rolldown direct use: everything is analysed; an `include`/`exclude` option narrows it.
+  - webpack / Rspack: skip compilations whose `target` is node-like (`node*`, `async-node*`,
+    `electron-main`, `electron-preload`); analyse `web`, `webworker`, `browserslist*` and `electron-renderer`.
+  - esbuild: skip when `platform` is `'node'`.
+- Every skipped output is recorded with its reason (R9).
+
+## R6. Frameworks whose build cannot host a plugin (FR-016)
+
+- **Next.js**: its default bundler (Turbopack) accepts no webpack or Vite plugins. Next.js 16.5 has a
+  stable build adapter API (`adapterPath` in `next.config`, or `NEXT_ADAPTER_PATH`) whose
+  `onBuildComplete` receives the build's outputs, including `staticFiles`. **Decision**: ship
+  `browser-requirements/next` as a Next.js adapter that analyses the client chunks under `.next/static`
+  after `next build`, prints the summary and honours the gate by throwing. Because a project can set only
+  one `adapterPath` (deployment platforms use it too), the adapter accepts an optional `adapter` to
+  delegate to, and calls its hooks after ours. Source maps: only used when the project already emits them
+  (`productionBrowserSourceMaps`); otherwise findings keep build locations with origin `unknown` and the
+  existing unmapped warning, and the docs say how to enable hidden maps. Forcing maps would leave stale
+  `sourceMappingURL` comments in deployed files.
+- **Angular**: the application builder (esbuild) accepts no plugins without third-party builders.
+  **Decision**: documented post-build step `ng build && browser-requirements analyze dist/<app>/browser
+  --kind output --format summary`, with `--check` for the gate. No Angular-specific code.
+- **Alternatives considered**: `next build --webpack` with the webpack plugin (not the default build, so it
+  would miss most Next.js users); wrapping `next.config` with `withBrowserRequirements()` (cannot run after
+  the build).
+
+## R7. Output and the one-line summary (FR-006, FR-007)
+
+- **Decision**: add a `'summary'` format to `formatReport` and `--format summary` to `analyze` and `check`:
+  one line, for example `✓ Runs on Chrome 110+ · Edge 110+ · Firefox 115+ · Safari 16+ (Baseline 2023 ·
+  limited by Array.prototype.toSorted)`, plus a second line only when there are warnings (exceeded targets,
+  unmapped files, invalid manifests). Integrations print the existing `text` report by default (`summary:
+  'full'`) and the one line with `summary: 'line'`; the Next.js adapter uses the line by default to sit
+  next to Next's own summary. Text goes through the host's logger where it has one (Vite `config.logger`,
+  webpack infrastructure logger), else stdout. `report: { json?, text?, markdown? }` writes files.
+- **Rationale**: tool-first principle: the new output is also a CLI format and a library format.
+
+## R8. The gate and errors (FR-011 – FR-013)
+
+- **Decision**: `check: true` (or a target query string) resolves targets with `resolveTargets()` and runs
+  `checkTargets()`. Violations fail through the host: Rollup `this.error()` in `generateBundle`, webpack
+  `compilation.errors.push(new WebpackError(...))`, esbuild `onEnd` returning `errors`, Next.js adapter
+  throwing from `onBuildComplete`. The message is the `check` text output. With `check` off, violations
+  are printed as warnings. An exception inside the integration is a warning when `check` is off and a
+  build error ("browser requirements could not be checked: …") when it is on.
+
+## R9. Report schema: `analyzed.build` (minor, 1.2.0 → 1.3.0)
+
+- **Decision**: add an optional `analyzed.build` object: `{ tool, environment?, excluded: { file,
+  reason }[] }`, where `tool` is `vite | rollup | rolldown | webpack | rspack | esbuild | next` and
+  `reason` is `server-output | not-javascript | excluded-by-option`. Absent in CLI reports.
+- **Rationale**: FR-008/FR-015 ask the report to say what was analysed and skipped. `skipped` keeps its
+  meaning (files that could not be analysed). Adding an optional field is a minor version (constitution V).
+
+## R10. Development warnings (FR-017 – FR-019)
+
+- **Decision**: analyse each project module (never `node_modules`) as **source** when the dev server loads
+  it, compare its counting findings with the resolved targets, and warn once per feature per session (a
+  `Set` of feature ids on the plugin instance).
+  - Vite: a `transform` hook with `enforce: 'pre'` and `apply: 'serve'`, so the code is the original source
+    (the parser handles TS/JSX) and locations need no map.
+  - webpack / Rspack (dev server or `watch` in `development` mode): a pre-loader added to `module.rules`,
+    doing the same on the resource's original source.
+  - esbuild: no development warnings (no HMR client or dev-server lifecycle to attach to); documented.
+  - Terminal: the host logger. Browser: append one `console.warn(...)` statement at the **end** of the first
+    module that triggers each warning (appending keeps existing source-map lines valid). Never pushed to
+    the bundler's warnings, because webpack-dev-server shows warnings in its overlay by default (FR-019).
+- **Rationale**: source analysis of the module is the same code path as `analyze` in source mode, so a
+  warning means the same as a CLI finding. Development output is not the shipped output, so warnings say
+  "development hint" once at startup (spec assumption).
+
+## R11. Library manifests from the build (FR-009)
+
+- **Decision**: `manifest: 'write' | 'check'` runs `createManifest(report)` and `writeManifest()` (or
+  `manifestDiff()` for `check`, failing like the gate) on the package's `package.json` after the build.
+
+## R12. Disabling and configuration (FR-004, FR-010)
+
+- **Decision**: options are the `Config` fields (`browsers`, `targets`, `ignore`, `includePolyfilled`,
+  `suppressions`, `inherit`, `inheritDevDependencies`) plus integration options (`config` path, `summary`,
+  `report`, `check`, `manifest`, `dev`, `include`, `exclude`, `enabled`). Inline options override the
+  config file field by field. `enabled: false` or `BROWSER_REQUIREMENTS=off` turns the integration into a
+  no-op. In `development` builds (not dev server) it is silent unless `dev` is on. The Next.js adapter is
+  loaded by path and takes no arguments, so its options live in a new `next` object of the configuration
+  file (config schema minor change).
+
+## R13. Testing
+
+- **Decision**:
+  - Unit: the core (options merge, target checks, summary format, dedupe of dev warnings) without bundlers.
+  - Integration (in `pnpm test`): one fixture app (`tests/fixtures/integrations/app`, the `toSorted`
+    incident plus a dependency and a polyfill) built with each host through its JS API: Vite, Rollup,
+    Rolldown, webpack, Rspack, esbuild. Each test asserts the summary and checks equivalence with
+    `analyze --kind output` on the same build with maps written (SC-002). Bundlers are devDependencies.
+  - Frameworks (separate CI job, not in `pnpm test`): `tests/frameworks/<name>/` minimal apps with their
+    own `package.json`, built in CI for Next.js, Nuxt, SvelteKit, Astro, Angular and React Router. Each
+    has `toSorted` in client code and a newer feature only in server code (SC-004).
+  - Dev warnings: start the Vite dev server and webpack-dev-server programmatically, request a module, assert
+    one terminal warning and the appended `console.warn`, request again, assert no second warning.
+  - Performance: extend `scripts/bench.ts` to time a fixture build with and without the integration (SC-003).
+- **Rationale**: constitution VI; framework installs are too heavy for every `pnpm test` run.
