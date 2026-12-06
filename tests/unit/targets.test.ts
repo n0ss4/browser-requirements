@@ -11,7 +11,7 @@ function finding(feature: string, line: number): Finding {
 
 function report(rows: [string, Support | null, string[]][]): Report {
   return {
-    schemaVersion: '1.0.0',
+    schemaVersion: '1.1.0',
     tool: { name: 'browser-requirements', version: '1.0.0' },
     analyzed: { kind: 'source', root: '.', files: 1 },
     datasets: { 'browser-compat-data': '8.1.12', 'web-features': '3.49.0' },
@@ -20,6 +20,9 @@ function report(rows: [string, Support | null, string[]][]): Report {
     findings: [finding(TO_SORTED, 3), finding(AT, 4)],
     suppressions: [],
     skipped: [],
+    polyfills: [],
+    unmapped: [],
+    options: { includePolyfilled: false },
   };
 }
 

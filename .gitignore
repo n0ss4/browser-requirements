@@ -10,3 +10,9 @@ coverage/
 
 # Overrides a global "lib/" ignore: this folder holds build scripts
 !scripts/lib/
+
+# Milestone 3 fixture: committed dependency stand-ins and bundles
+!tests/fixtures/ship/node_modules/
+!tests/fixtures/ship/dist/
+!tests/fixtures/ship/dist-unmapped/
+!tests/fixtures/ship/dist-webpack/

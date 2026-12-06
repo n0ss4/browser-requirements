@@ -21,6 +21,8 @@ export interface AnalyzeOptions {
   ignore?: string[];
   /** Configuration object or path to browser-requirements.config.json. Default: looked up (findConfig). */
   config?: Config | string;
+  /** Count features covered by a recognized polyfill (FR-013). Default: config, else false. */
+  includePolyfilled?: boolean;
 }
 
 const compareFindings = (a: Finding, b: Finding) =>
@@ -36,6 +38,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
   const kind = options.kind ?? 'source';
   const { config, configDir } = resolveConfig(options.config, root, paths);
   const browsers = options.browsers ?? config.browsers ?? [...DEFAULT_BROWSERS];
+  const includePolyfilled = options.includePolyfilled ?? config.includePolyfilled ?? false;
   const files = discoverFiles(paths, { root, kind, ignore: [...(config.ignore ?? []), ...(options.ignore ?? [])] });
 
   const findings: Finding[] = [];
@@ -72,6 +75,9 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
     findings,
     suppressions,
     skipped,
+    polyfills: [],
+    unmapped: [],
+    options: { includePolyfilled },
   };
 }
 

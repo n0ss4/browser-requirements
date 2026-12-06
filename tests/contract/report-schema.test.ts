@@ -29,6 +29,16 @@ describe('report contract (FR-016, FR-019)', () => {
     expect(a).toBe(b);
   });
 
+  it('build-output reports of the ship fixture validate (schema 1.1.0)', async () => {
+    for (const dir of ['ship/dist', 'ship/dist-unmapped', 'ship/dist-webpack']) {
+      const json = JSON.parse(formatReport(await analyze({ paths: [dir], root: FIXTURES, kind: 'output' }), 'json'));
+      expect(json.schemaVersion).toBe('1.1.0');
+      const valid = validate(json);
+      expect(validate.errors ?? []).toEqual([]);
+      expect(valid).toBe(true);
+    }
+  });
+
   it('records the generated dataset versions', async () => {
     const report = await analyze({ paths: ['incident'], root: FIXTURES });
     expect(report.datasets).toEqual(datasets);
