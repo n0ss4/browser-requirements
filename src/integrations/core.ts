@@ -1,8 +1,15 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { analyzeOutput } from '../analysis/analyze.js';
+import { findConsumerPackage } from '../analysis/dependencies.js';
 import { globToRegExp } from '../analysis/files.js';
 import type { OutputUnit } from '../analysis/units.js';
 import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
-import type { BuildInfo, BuildTool, Config, ExcludedOutput } from '../model/types.js';
+import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
+import type { BuildInfo, BuildTool, Config, ExcludedOutput, Report } from '../model/types.js';
+import { formatReport } from '../output/index.js';
+import { reportToMarkdown } from '../output/markdown.js';
+import { writeManifest } from '../output/package-json.js';
 
 /** Files to write after a build, relative to the project root (FR-007). */
 export interface ReportFiles {
@@ -33,6 +40,8 @@ export interface IntegrationOptions extends Config {
   exclude?: string[];
   /** `false` makes the integration a no-op (also `BROWSER_REQUIREMENTS=off`). Default true. */
   enabled?: boolean;
+  /** Project directory: locations and report files are relative to it. Default: the build tool's root. */
+  root?: string;
 }
 
 /** Integration options after validation and merging with the configuration file. */
@@ -50,7 +59,7 @@ export interface ResolvedOptions {
 }
 
 const CONFIG_KEYS = ['browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies'] as const;
-const INTEGRATION_KEYS = new Set(['config', 'summary', 'report', 'check', 'manifest', 'dev', 'include', 'exclude', 'enabled']);
+const INTEGRATION_KEYS = new Set(['config', 'summary', 'report', 'check', 'manifest', 'dev', 'include', 'exclude', 'enabled', 'root']);
 const REPORT_KEYS = new Set(['json', 'text', 'markdown']);
 const SOURCE = 'browser-requirements integration options';
 
@@ -81,6 +90,7 @@ export function resolveOptions(options: IntegrationOptions = {}, root: string): 
   if (manifest !== undefined && manifest !== false && manifest !== 'write' && manifest !== 'check') fail('"manifest" must be "write", "check" or false');
   if (dev !== undefined && typeof dev !== 'boolean') fail('"dev" must be true or false');
   if (enabled !== undefined && typeof enabled !== 'boolean') fail('"enabled" must be true or false');
+  if (options.root !== undefined && typeof options.root !== 'string') fail('"root" must be a directory path');
   if (include !== undefined && !isStringArray(include)) fail('"include" must be an array of globs');
   if (exclude !== undefined && !isStringArray(exclude)) fail('"exclude" must be an array of globs');
   if (report !== undefined) {
@@ -146,3 +156,103 @@ export class BuildRun {
 
 /** Root-relative POSIX path of an absolute output path. */
 export const relativeOutput = (root: string, absolute: string) => path.relative(root, absolute).split(path.sep).join('/');
+
+/** Where an integration writes human output: the host's logger, or stdout/stderr. */
+export interface Log {
+  info(message: string): void;
+  warn(message: string): void;
+}
+
+export const consoleLog: Log = {
+  info: (message) => void process.stdout.write(`${message}\n`),
+  warn: (message) => void process.stderr.write(`${message}\n`),
+};
+
+/** What a build run produced; `error` must fail the build (gate or manifest check). */
+export interface RunOutcome {
+  report?: Report;
+  error?: string;
+  warnings: string[];
+}
+
+const PREFIX = 'browser requirements';
+const trimEnd = (text: string) => text.replace(/\s+$/, '');
+
+/** The analysis options of a run: its units, the merged configuration and `analyzed.build`. */
+const analysisOptions = (run: BuildRun, extra: { inherit?: boolean } = {}) => ({
+  root: run.root,
+  units: run.units,
+  config: run.options.config,
+  configDir: run.options.configDir,
+  build: run.build(),
+  ...extra,
+});
+
+/**
+ * Analyses a run once, after its last browser-facing output, and reports it (spec 002, research R7, R8,
+ * R11): summary, report files, manifest. Never throws: failures become a warning, or `error` when the
+ * gate is on, so a check that did not run is never reported as passed (FR-013).
+ */
+export async function finishRun(run: BuildRun, log: Log = consoleLog): Promise<RunOutcome> {
+  const { options } = run;
+  const warnings: string[] = [];
+  try {
+    const report = await analyzeOutput(analysisOptions(run));
+    printSummary(report, options, log, warnings);
+    writeReportFiles(report, run);
+    const error = await handleManifest(run, log);
+    return { report, warnings, ...(error ? { error } : {}) };
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    if (options.check !== false) return { error: `${PREFIX} could not be checked: ${message}`, warnings };
+    const warning = `${PREFIX}: analysis failed: ${message}`;
+    log.warn(warning);
+    return { warnings: [...warnings, warning] };
+  }
+}
+
+function printSummary(report: Report, options: ResolvedOptions, log: Log, warnings: readonly string[]): void {
+  if (options.summary === false) return;
+  const text = options.summary === 'line' ? formatReport(report, 'summary', { warnings }) : formatReport(report, 'text');
+  log.info(trimEnd(text));
+}
+
+function writeReportFiles(report: Report, run: BuildRun): void {
+  const files: [string | undefined, () => string][] = [
+    [run.options.report.json, () => formatReport(report, 'json')],
+    [run.options.report.text, () => formatReport(report, 'text')],
+    [run.options.report.markdown, () => reportToMarkdown(report)],
+  ];
+  for (const [file, render] of files) {
+    if (!file) continue;
+    const target = path.resolve(run.root, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, render());
+  }
+}
+
+/** `manifest: 'write' | 'check'` (FR-009): same result as `manifest --write` / `--check` on the output. */
+async function handleManifest(run: BuildRun, log: Log): Promise<string | undefined> {
+  const mode = run.options.manifest;
+  if (mode === false) return undefined;
+  const packageFile = findConsumerPackage(run.root, ['.']);
+  if (!packageFile) return `${PREFIX}: no package.json found for manifest: '${mode}'`;
+  // A manifest describes the package's own code: dependencies publish their own (001 research R24).
+  const manifest = createManifest(await analyzeOutput(analysisOptions(run, { inherit: false })));
+  const shown = path.relative(run.root, packageFile) || packageFile;
+  const text = fs.readFileSync(packageFile, 'utf8');
+  if (mode === 'write') {
+    fs.writeFileSync(packageFile, writeManifest(text, manifest));
+    log.info(`wrote browserRequirements to ${shown}`);
+    return undefined;
+  }
+  let diff: string[];
+  try {
+    diff = manifestDiff(readManifest(JSON.parse(text)), manifest);
+  } catch (error) {
+    if (!(error instanceof ManifestError || error instanceof SyntaxError)) throw error;
+    diff = [`browserRequirements in ${shown} is invalid: ${error.message}`];
+  }
+  if (diff.length === 0) return undefined;
+  return `browserRequirements in ${shown} is out of date:\n${diff.map((line) => `  ${line}`).join('\n')}`;
+}

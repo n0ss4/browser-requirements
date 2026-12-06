@@ -88,6 +88,11 @@ before the rest is built on them.
 
 - **Spike outcome (T005)**: Vite 8 exposes `this.environment.name` and `this.environment.config.consumer`
   in `generateBundle`: `client:client` for the default build, `ssr:server` for `build.ssr`. Confirmed.
+  In an app build (`builder: {}`), Vite 8's default `builder.buildApp` does nothing and the environments
+  are built *after* every plugin `buildApp` hook, so an `order: 'post'` hook runs before any output exists.
+  The Vite plugin therefore does what Vite would do next (builds every environment when none is built yet)
+  and then analyses; when a framework's `builder.buildApp` builds them, they are already built and nothing
+  changes.
 
 ## R6. Frameworks whose build cannot host a plugin (FR-016)
 

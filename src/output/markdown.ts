@@ -1,6 +1,7 @@
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
-import type { Comparison, Direction, Finding, InheritedCause, Support } from '../model/types.js';
+import { countsIn } from '../model/minimums.js';
+import type { Comparison, Direction, Finding, InheritedCause, Report, Support } from '../model/types.js';
 
 export const COMPARISON_MARKER = '<!-- browser-requirements:comparison -->';
 const MAX_LOCATIONS = 3;
@@ -85,5 +86,37 @@ export function comparisonToText(c: Comparison): string {
   const note = datasetNote(c);
   if (note) lines.push(note);
   for (const warning of c.warnings ?? []) lines.push(`Note: ${warning}`);
+  return `${lines.join('\n')}\n`;
+}
+
+const findingWhere = (f: Finding) =>
+  `\`${f.location.file}:${f.location.line}:${f.location.column}\`` + (f.origin.type === 'dependency' ? ` (${f.origin.package}${f.origin.version ? ` ${f.origin.version}` : ''})` : '');
+
+/** The report as Markdown, for CI summaries and files written by build integrations (spec 002, FR-007). */
+export function reportToMarkdown(report: Report): string {
+  const counting = countsIn(report);
+  const lines = ['### Minimum browser requirements', '', '| Browser | Minimum | Limited by | Where |', '| --- | --- | --- | --- |'];
+  for (const row of report.browsers) {
+    const limiting = report.findings.filter((f) => row.limitedBy.includes(f.feature) && counting(f));
+    const packages = row.limitedByPackages ?? [];
+    const names = row.limitedBy.map((id) => limiting.find((f) => f.feature === id)?.name ?? byId(id)?.name ?? id);
+    const byPackage = names.length === 0 && packages.length > 0;
+    const limitedBy = byPackage ? packages.map((p) => `${p.package}${p.version ? ` ${p.version}` : ''} (manifest)`).join(', ') : names.map((n) => `\`${n}\``).join(', ');
+    const first = limiting[0];
+    const where = first ? findingWhere(first) + (limiting.length > 1 ? ` +${limiting.length - 1} more` : '') : '';
+    lines.push(`| ${browserName(row.browser)} | ${formatSupport(row.minimum)} | ${limitedBy || '—'} | ${where} |`);
+  }
+  const { status, year } = report.baseline;
+  const baseline = status === false ? 'Not Baseline' : `Baseline${year ? ` ${year}` : ''} (${status === 'high' ? 'widely available' : 'newly available'})`;
+  const guarded = report.findings.filter((f) => f.guarded).length;
+  const suppressedFindings = report.findings.filter((f) => f.suppressed);
+  lines.push('', `${baseline} · Guarded: ${guarded} · Suppressed: ${suppressedFindings.length} · Polyfilled: ${report.polyfills.length}`);
+  if (report.unmapped.length > 0) lines.push('', `> ${report.unmapped.length} file${report.unmapped.length === 1 ? '' : 's'} analysed without a source map (origin unknown).`);
+  if (suppressedFindings.length > 0) {
+    lines.push('');
+    for (const f of suppressedFindings) lines.push(`- Suppressed \`${f.name}\` at ${findingWhere(f)}: ${f.suppressed!.reason}`);
+  }
+  const files = report.analyzed.files;
+  lines.push('', `<sub>browser-requirements ${report.tool.version} · BCD ${report.datasets['browser-compat-data']} · ${report.analyzed.kind}, ${files} file${files === 1 ? '' : 's'}</sub>`);
   return `${lines.join('\n')}\n`;
 }
