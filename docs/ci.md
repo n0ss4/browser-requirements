@@ -122,6 +122,11 @@ which is what the build command runs with.
   comment saying the comparison could not run and fails. It never pretends nothing changed.
 - **Configuration**: a `browser-requirements.config.json` in the repository is used for both revisions.
   See [Configuration](configuration.md).
+- **Dependencies' manifests**: minimums published by your dependencies are only inherited when they are
+  installed, so make `build-command` install them in both revisions (for example
+  `npm ci && npm run build`). If the base was analysed without `node_modules`, the comment compares your
+  code's own minimums and adds a note instead of reporting every inherited minimum as a raise. See
+  [Publishing and inheriting requirements](manifests.md#in-pull-requests).
 
 ## A target gate without the action
 

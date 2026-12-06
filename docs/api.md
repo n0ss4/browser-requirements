@@ -33,10 +33,13 @@ console.log(`Safari ${safari?.minimum} because of ${safari?.limitedBy.join(', ')
 | `ignore` | `string[]` | | Extra ignore globs, added to the config's |
 | `config` | `Config \| string` | looked up | A configuration object, or the path to a config file |
 | `includePolyfilled` | `boolean` | config, then `false` | Count polyfilled features |
+| `inherit` | `boolean` | config, then `true` | Merge dependencies' [compatibility manifests](manifests.md) |
+| `inheritDevDependencies` | `boolean` | config, then `false` | Also follow `devDependencies` when inheriting |
 
 It throws `PathNotFoundError` (with the `path` as given) when a path doesn't exist, and `ConfigError` for an
 invalid configuration or a malformed inline suppression. Files that can't be
-parsed don't throw: they end up in `report.skipped`.
+parsed don't throw: they end up in `report.skipped`, and a dependency's invalid manifest ends up in
+`report.inherited.invalid`.
 
 ## `formatReport(report, format, options?): string`
 
@@ -126,14 +129,38 @@ try {
 }
 ```
 
+## Compatibility manifests
+
+Functions behind the [`manifest` command](cli.md#manifest). All are pure except `analyze`.
+
+```ts
+import { analyze, createManifest, manifestDiff, readManifest, writeManifest, manifestErrors, ManifestError } from 'browser-requirements';
+import fs from 'node:fs';
+
+const report = await analyze({ paths: ['dist'], kind: 'output', inherit: false });
+const manifest = createManifest(report);                // agrees with the report by construction
+
+const text = fs.readFileSync('package.json', 'utf8');
+const stale = manifestDiff(readManifest(JSON.parse(text)), manifest); // [] when up to date
+if (stale.length > 0) fs.writeFileSync('package.json', writeManifest(text, manifest));
+```
+
+| Function | Returns |
+| --- | --- |
+| `createManifest(report)` | The `Manifest` of the analysed code |
+| `manifestErrors(value)` | Why a value is not a valid manifest (`[]` when valid); unknown properties are accepted |
+| `readManifest(packageJson)` | The manifest of a parsed `package.json`, `null` without one; throws `ManifestError` when invalid |
+| `writeManifest(text, manifest)` | The `package.json` text with `browserRequirements` set, formatting kept |
+| `manifestDiff(published, computed)` | One line per difference (`safari: 15.4 → 16`), ignoring `generator.version` and key order |
+
 ## Types and constants
 
 ```ts
 import type {
   Report, Finding, BrowserMinimum, Comparison, TargetSet, TargetCheck, Config,
-  Origin, Polyfill, UnmappedFile, BrowserId, FeatureId, Support, Version,
+  Origin, Polyfill, UnmappedFile, Manifest, Inherited, InheritedPackage, BrowserId, FeatureId, Support, Version,
 } from 'browser-requirements';
-import { REPORT_SCHEMA_VERSION } from 'browser-requirements'; // '1.1.0'
+import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION } from 'browser-requirements'; // '1.2.0', '1.0.0'
 ```
 
 The JSON schemas are exported too, for validating reports in other tools:

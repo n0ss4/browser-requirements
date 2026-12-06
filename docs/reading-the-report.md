@@ -29,6 +29,8 @@ Guarded: 2 · Suppressed: 1 · Polyfilled: 2 · Skipped files: 0        ← 5
    - **Limited by**: the feature (or features, when tied) that sets the minimum.
    - **Where**: the first place it is used, as `file:line:column`. `(+3 more)` means there are more places.
      For code from a dependency, the package is shown: `node_modules/late-dep/index.js:1:32 (late-dep 1.0.0)`.
+     When a dependency's [compatibility manifest](manifests.md) sets the minimum, the package is shown
+     instead: `list-utils 2.0.0 (manifest)`, plus `BCD 7.2.0` when it was computed with other data.
 3. **Baseline**: the [Baseline](https://web.dev/baseline) status of your code as a whole. "Widely
    available" means every feature you use has worked across major browsers for 30 months, "newly
    available" means at least one became available recently, and "Not Baseline" means at least one feature
@@ -41,6 +43,10 @@ Guarded: 2 · Suppressed: 1 · Polyfilled: 2 · Skipped files: 0        ← 5
 
 When analysing build output, an `Unmapped:` section can appear after the table. See
 [Analysing your build](build-output.md#files-without-a-source-map).
+
+An `Inherited:` line after the table counts the manifests used, the bundled dependencies measured by the
+analysis instead, and the dependencies without a manifest, followed by `⚠` warnings and invalid
+manifests. See [Publishing and inheriting requirements](manifests.md).
 
 ### `--details`
 
@@ -137,15 +143,17 @@ Abridged example:
 
 ```json
 {
-  "schemaVersion": "1.1.0",
-  "tool": { "name": "browser-requirements", "version": "0.2.0" },
+  "schemaVersion": "1.2.0",
+  "tool": { "name": "browser-requirements", "version": "0.3.0" },
   "analyzed": { "kind": "source", "root": ".", "files": 3 },
   "datasets": { "browser-compat-data": "8.1.12", "web-features": "3.49.0", "core-js-compat": "3.51.0" },
   "browsers": [
     {
       "browser": "safari",
       "minimum": "16",
+      "codeMinimum": "16",
       "limitedBy": ["javascript.builtins.Array.toSorted"],
+      "limitedByPackages": [],
       "next": [
         { "feature": "api.structuredClone", "version": "15.4" },
         { "feature": "api.Navigator.clipboard", "version": "13.1" }
@@ -168,7 +176,8 @@ Abridged example:
   "skipped": [],
   "polyfills": [],
   "unmapped": [],
-  "options": { "includePolyfilled": false }
+  "options": { "includePolyfilled": false, "inheritDevDependencies": false },
+  "inherited": { "status": "read", "packages": [], "withoutManifest": ["react"], "invalid": [], "missing": [] }
 }
 ```
 
@@ -177,14 +186,15 @@ Abridged example:
 | `schemaVersion` | Version of the report format. Minor versions only add fields. |
 | `analyzed` | `kind` (`source` or `output`) and number of files. Paths in the report are relative to the directory you ran from. |
 | `datasets` | Versions of the data used, so a result can be reproduced and explained later. |
-| `browsers[]` | Per browser: `minimum` (a version, `"not-supported"`, `"unknown"`, or `null` for "any"), `limitedBy` (feature ids), `next` (up to 5 next features), and optionally `couldRiseTo` and `partialSince`. |
+| `browsers[]` | Per browser: `minimum` (a version, `"not-supported"`, `"unknown"`, or `null` for "any"), `limitedBy` (feature ids), `next` (up to 5 next features), and optionally `couldRiseTo` (with `package` when it comes from a manifest) and `partialSince`. With inheritance, `codeMinimum` is the minimum of your code alone and `limitedByPackages` lists the dependencies (`package`, `version`, `features`) whose manifest sets `minimum`. |
 | `baseline` | `status` is `"high"` (widely available), `"low"` (newly available) or `false`, with the `year`. |
 | `findings[]` | Every use found. `feature` is the BCD key. Optional fields: `generated` (position in the build file, when mapped), `suppressed` (`reason`, `source`), `polyfilled` (`via`, `package`, `location`). |
 | `suppressions[]` | Config suppressions and how many findings each one `matched`. |
 | `skipped[]` | Files that couldn't be parsed, with the reason. |
 | `polyfills[]` | One entry per polyfilled feature: `via` (`package` or `pattern`), `package`, and `location`. |
 | `unmapped[]` | Build files without a usable source map, with `reason` and `detail`. |
-| `options` | Choices that change the minimums (`includePolyfilled`). |
+| `options` | Choices that change the minimums (`includePolyfilled`, `inheritDevDependencies`). |
+| `inherited` | Dependencies' manifests: `status` (`read`, `disabled`, `no-package-json`, `not-installed`), `packages` (each with its manifest path, `used`: `manifest` or `analysis`, its minimums, `limitedBy`, `missingBrowsers`, `datasets`, and `disagreements` when a bundled package's analysis differs from its manifest: `analysis-higher` or `analysis-lower`), `withoutManifest`, `invalid` (with the `reason`) and `missing`. |
 
 **Feature ids** are MDN browser-compat-data keys: `javascript.builtins.Array.toSorted`,
 `api.structuredClone`, `javascript.operators.optional_chaining`. You use the same ids in

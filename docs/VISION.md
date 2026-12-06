@@ -14,6 +14,14 @@ decide to build it.
 
 ## 1. A compatibility manifest that packages publish
 
+> **Shipped in 0.3.0.** See [Publishing and inheriting requirements](manifests.md) and the
+> [manifest specification](manifest-spec.md). Differences from the proposal below: `schemaVersion` is a
+> semver string (`"1.0.0"`) instead of a number; `browsers` holds one object per browser
+> (`{ minimum, limitedBy, partialSince?, couldRiseTo? }`) instead of a flat `minimum` map with a global
+> `limitedBy`; `datasets` replaces `data`, and `baseline` is `{ status, year }`; it adds `generator`,
+> `analyzed`, `where` and `suppressions`; and libraries run `browser-requirements manifest --write` /
+> `--check` instead of a `publish` command, so the tool doesn't wrap a package manager.
+
 `package.json` has `engines.node` to say which Node versions a package needs. There is no
 equivalent for browsers, so every app has to rediscover what its dependencies require.
 

@@ -123,18 +123,45 @@ npx browser-requirements analyze dist --kind output --format json \
 Then check the table: a `Where` column pointing into `node_modules/<package>` means that package sets the
 minimum.
 
+## Publish your library's browser requirements
+
+Write the [compatibility manifest](manifests.md) when preparing a release, and check it before publishing:
+
+```bash
+npm run build && npx browser-requirements manifest dist --kind output --write
+git commit -am "chore: update browserRequirements"
+```
+
+```json
+{
+  "scripts": {
+    "prepublishOnly": "npm run build && browser-requirements manifest dist --kind output --check"
+  }
+}
+```
+
+## See which dependencies' manifests raise your minimum
+
+```bash
+npx browser-requirements analyze src --format json \
+  | jq -r '.browsers[] | select(.limitedByPackages | length > 0) | "\(.browser) \(.minimum): \([.limitedByPackages[] | "\(.package) \(.version // "")"] | join(", "))"'
+```
+
+Or run `analyze src --no-inherit` to see your own code's minimums alone.
+
 ## Compare your branch with main, locally
 
 ```bash
 git worktree add --detach /tmp/main-copy origin/main
-(cd /tmp/main-copy && npx browser-requirements analyze src --format json --output "$OLDPWD/base.json")
+(cd /tmp/main-copy && npm ci && npx browser-requirements analyze src --format json --output "$OLDPWD/base.json")
 git worktree remove --force /tmp/main-copy
 
 npx browser-requirements analyze src --format json --output head.json
 npx browser-requirements compare base.json head.json
 ```
 
-No output means no minimum changed.
+No output means no minimum changed. Install dependencies in the copy (`npm ci`) so both reports inherit
+the same dependencies' manifests.
 
 ## Check only the browsers you care about
 

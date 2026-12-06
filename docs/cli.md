@@ -7,6 +7,7 @@ Commands:
   analyze [paths...]     Compute the minimum browser versions the code needs, and why
   compare <base> <head>  Compare two JSON reports and show which minimums changed and why
   check [paths...]       Fail when the minimums exceed the browser targets
+  manifest [paths...]    Compute the package's compatibility manifest (package.json browserRequirements)
 ```
 
 `browser-requirements --help`, `browser-requirements <command> --help` and `browser-requirements --version`
@@ -29,7 +30,9 @@ browser-requirements analyze [paths...] [options]
 | `--config <file>` | [looked up](configuration.md#where-it-is-looked-up) | Configuration file |
 | `--ignore <glob>` | | Skip matching files; repeat for several globs |
 | `--include-polyfilled` | off | Count features covered by a recognized polyfill |
-| `--details` | off | Text only: next limiting features, polyfills and every finding |
+| `--no-inherit` | inherit on | Don't merge the [compatibility manifests](manifests.md) of your dependencies |
+| `--inherit-dev-dependencies` | off | Also follow `devDependencies` when inheriting manifests |
+| `--details` | off | Text only: next limiting features, polyfills, inherited packages and every finding |
 
 Examples:
 
@@ -41,7 +44,24 @@ browser-requirements analyze src --ignore "**/*.test.ts" --ignore "**/*.stories.
 browser-requirements analyze src --details                       # everything
 browser-requirements analyze src --format json --output report.json
 browser-requirements analyze dist --kind output                  # what ships
+browser-requirements analyze src --no-inherit                    # your code only, without dependencies' manifests
 ```
+
+### Inherited manifests
+
+Unless you pass `--no-inherit`, the minimums include those published by your installed dependencies in
+their `package.json` (`browserRequirements`). A row set by a dependency names it in the **Where** column,
+and a summary follows the table:
+
+```text
+Safari    16       Array.prototype.toSorted  list-utils 2.0.0 (manifest, BCD 7.2.0)
+...
+Inherited: 2 manifests used, 1 dependency without a manifest
+Invalid manifests: bad-lib 0.1.0 (unsupported schemaVersion 2.0.0)
+```
+
+See [Publishing and inheriting requirements](manifests.md) for which dependencies are read, bundled
+dependencies, and the warnings.
 
 ## `compare`
 
@@ -71,6 +91,10 @@ Firefox 94 → 115 (raised by Array.prototype.toSorted at src/cart/sort.ts:5)
   "no change" for a comparison it couldn't make.
 - If the reports used different data versions, or different `--include-polyfilled` settings, the output
   adds a note.
+- A row raised or lowered by a dependency's manifest names the package and its version change:
+  `list-utils 1.4.0 → 2.0.0 (manifest): Array.prototype.toSorted`. If one report inherited manifests and
+  the other didn't (for example the base was analysed without `node_modules`), only your code's own
+  minimums are compared, and a note says so.
 
 ## `check`
 
@@ -99,12 +123,46 @@ Targets: safari >= 15.4, firefox >= 115 (from --targets)
 1 target not met
 ```
 
+When a dependency's manifest breaks a target, the package is named:
+`list-utils 2.0.0 (manifest): Array.prototype.toSorted`.
+
+## `manifest`
+
+Computes the [compatibility manifest](manifests.md) of your package, to publish in its `package.json`.
+Inheritance is always off: a manifest describes the package's own code.
+
+```bash
+browser-requirements manifest [paths...] [options]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--write` | off | Set `browserRequirements` in the package's `package.json` (the nearest one at or above the analysed paths), keeping its indentation, key order and final newline |
+| `--check` | off | Exit `1` when `browserRequirements` is missing or out of date, and print what differs |
+| `--report <file>` | | Build the manifest from a JSON report instead of analysing; paths and analyse options are then not allowed |
+| `--output <file>` | stdout | Write the manifest JSON to a file (not with `--write` or `--check`) |
+| `--browsers`, `--kind`, `--config`, `--ignore`, `--include-polyfilled` | | As for `analyze` |
+
+```bash
+browser-requirements manifest dist --kind output            # print it
+browser-requirements manifest dist --kind output --write    # when preparing a release
+browser-requirements manifest dist --kind output --check    # in prepublishOnly or CI
+```
+
+- `--write` and `--check` can't be combined. Either one fails with exit code `2` when no `package.json` is
+  found.
+- `--check` ignores `generator.version` and key order: upgrading the tool alone never makes a manifest
+  stale.
+- Locations in `where` are relative to the package's folder, wherever you run the command from. With
+  `--report`, they are taken from the report as they are, so make that report from the package folder.
+- The output is deterministic: keys in schema order, browsers in report order.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. For `check`: every target met |
-| `1` | `check` only: at least one target not met |
+| `1` | `check`: at least one target not met. `manifest --check`: the manifest is missing or out of date |
 | `2` | Usage or configuration error: unknown option, a path that doesn't exist, invalid config, suppression without a reason, unreadable report |
 | `3` | Unexpected internal error (please [report it](https://github.com/n0ss4/browser-requirements/issues)) |
 
