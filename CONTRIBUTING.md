@@ -49,11 +49,30 @@ With Claude Code (or another supported agent):
 To refresh the Spec Kit templates, install the [`specify` CLI](https://github.com/github/spec-kit) and
 run `specify init --here --integration claude`.
 
+## Branches, pull requests and versions
+
+- Branch from `develop` and open pull requests into `develop`. Only `develop` and the release pull
+  request go into `main`; the [conventions workflow](.github/workflows/conventions.yml) checks this.
+- Name branches `<type>/<short-description>`: `feat/…`, `fix/…`, `docs/…`, `chore/…`, `refactor/…`,
+  `test/…`.
+- Write pull request titles as [Conventional Commits](https://www.conventionalcommits.org): the title
+  becomes the squash commit, and the version comes from it. `feat` is a minor release, `fix` and `perf`
+  a patch, the other types none (while the version is `0.x`, a breaking change is a minor release too).
+- Squash pull requests into `develop`. Merge `develop` into `main` with a merge commit.
+- Do not edit `CHANGELOG.md` or the version in `package.json` by hand: the release pull request writes
+  both.
+- A pull request that touches only `.claude/`, `docs/` or `specs/` makes no release. One that also
+  touches a file outside them (the README, a script) counts: title it `docs:` or `chore:` unless it
+  changes the tool itself. To recount a merged one, put `BEGIN_COMMIT_OVERRIDE`, the new title and
+  `END_COMMIT_OVERRIDE` in its description.
+
 ## Releasing
 
-1. Bump `version` in `package.json` and merge.
-2. Publish a GitHub release tagged `vX.Y.Z`.
-3. The [release workflow](.github/workflows/release.yml) runs the checks, stages the version on npm
-   with provenance (trusted publishing, no stored token) and moves the `v0` tag used by the GitHub
-   Action.
-4. A maintainer approves the staged version with 2FA on npmjs.com, which makes it public.
+1. Merge `develop` into `main`. [release-please](.github/workflows/release-please.yml) opens (or
+   updates) a pull request `chore: release X.Y.Z` that sets the version and writes `CHANGELOG.md`.
+2. Merge the release pull request. release-please creates the tag `vX.Y.Z` and a **draft** GitHub
+   release with the changelog, and merges `main` back into `develop`.
+3. Review the draft and publish it. The [release workflow](.github/workflows/release.yml) runs the
+   checks, stages the version on npm with provenance (trusted publishing, no stored token) and moves
+   the `v0` tag used by the GitHub Action.
+4. Approve the staged version with 2FA on npmjs.com, which makes it public.
