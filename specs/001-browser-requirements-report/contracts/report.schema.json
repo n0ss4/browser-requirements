@@ -3,7 +3,7 @@
   "$id": "https://github.com/n0ss4/browser-requirements/schemas/report-1.json",
   "title": "browser-requirements report",
   "type": "object",
-  "required": ["schemaVersion", "tool", "analyzed", "datasets", "browsers", "baseline", "findings", "suppressions", "skipped"],
+  "required": ["schemaVersion", "tool", "analyzed", "datasets", "browsers", "baseline", "findings", "suppressions", "skipped", "polyfills", "unmapped", "options"],
   "additionalProperties": false,
   "properties": {
     "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
@@ -51,6 +51,27 @@
         "type": "object", "required": ["file", "reason"], "additionalProperties": false,
         "properties": { "file": { "type": "string" }, "reason": { "type": "string" } }
       }
+    },
+    "polyfills": {
+      "description": "1.1.0: features covered by a polyfill anywhere in the analysis (FR-013)",
+      "type": "array", "items": { "$ref": "#/$defs/polyfill" }
+    },
+    "unmapped": {
+      "description": "1.1.0: build files analysed without a usable source map (FR-012)",
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["file", "reason"], "additionalProperties": false,
+        "properties": {
+          "file": { "type": "string" },
+          "reason": { "enum": ["no-source-map", "source-map-not-found", "invalid-source-map"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "options": {
+      "description": "1.1.0: choices that change the minimums",
+      "type": "object", "required": ["includePolyfilled"], "additionalProperties": false,
+      "properties": { "includePolyfilled": { "type": "boolean" } }
     }
   },
   "$defs": {
@@ -77,15 +98,44 @@
         "location": { "$ref": "#/$defs/location" },
         "confidence": { "enum": ["certain", "probable"] },
         "origin": {
-          "type": "object", "required": ["type"],
-          "properties": { "type": { "enum": ["project", "dependency"] }, "package": { "type": "string" } }
+          "oneOf": [
+            { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "project" } } },
+            {
+              "type": "object", "required": ["type", "package"], "additionalProperties": false,
+              "properties": {
+                "type": { "const": "dependency" },
+                "package": { "type": "string", "pattern": "^(@[^/]+/)?[^/@][^/]*$" },
+                "version": { "type": "string" }
+              }
+            },
+            { "type": "object", "required": ["type"], "additionalProperties": false, "properties": { "type": { "const": "unknown" } } }
+          ]
         },
+        "generated": { "$ref": "#/$defs/location", "description": "1.1.0: build-output position when location was mapped through a source map" },
+        "polyfilled": { "$ref": "#/$defs/polyfillRef" },
         "guarded": { "type": "boolean" },
         "suppressed": {
           "type": "object", "required": ["reason", "source"], "additionalProperties": false,
           "properties": { "reason": { "type": "string", "minLength": 1 }, "source": { "enum": ["config", "inline"] } }
         },
         "snippet": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "polyfillRef": {
+      "type": "object", "required": ["via", "location"], "additionalProperties": false,
+      "properties": {
+        "via": { "enum": ["package", "pattern"] },
+        "package": { "type": "string" },
+        "location": { "$ref": "#/$defs/location" }
+      }
+    },
+    "polyfill": {
+      "type": "object", "required": ["feature", "via", "location"], "additionalProperties": false,
+      "properties": {
+        "feature": { "$ref": "#/$defs/featureId" },
+        "via": { "enum": ["package", "pattern"] },
+        "package": { "type": "string" },
+        "location": { "$ref": "#/$defs/location" }
       }
     },
     "browserMinimum": {

@@ -39,6 +39,7 @@
         "head": { "$ref": "report-1.json#/properties/datasets" }
       }
     },
-    "errors": { "type": "array", "items": { "type": "string" } }
+    "errors": { "type": "array", "items": { "type": "string" } },
+    "warnings": { "type": "array", "items": { "type": "string" }, "description": "1.1.0: non-fatal differences between the reports, e.g. different options.includePolyfilled" }
   }
 }

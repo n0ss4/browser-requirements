@@ -109,3 +109,72 @@ Result of comparing a base Report with a head Report.
 
 Reports and comparisons are immutable values produced per run; there is no persisted state. Generated
 feature data changes only through the data-generation script (R9).
+
+---
+
+# Milestone 3 changes (User Story 3)
+
+Additive only: report schema `1.0.0` → `1.1.0` (constitution V, minor). Research R15–R21.
+
+## Finding (changed)
+
+| Field | Type | Change |
+| --- | --- | --- |
+| `location` | Location | In output mode with a usable source map: the **original** source position (R17); otherwise the build-output position |
+| `generated` | Location? | **New.** The build-output position, present only when `location` was mapped |
+| `origin` | `{ type: "project" }` \| `{ type: "dependency", package, version? }` \| `{ type: "unknown" }` | **Changed.** `version` added (R18); `unknown` for unmapped files and unmapped positions (Clarification Q3) |
+| `polyfilled` | `{ via: "package" \| "pattern", package?, location }`? | **New.** Set when the feature is covered by a polyfill anywhere in the analysis (R19, Clarification Q5) |
+
+**Counts toward minimums** ⇔ `confidence = certain` ∧ `¬guarded` ∧ `¬suppressed` ∧
+(`¬polyfilled` ∨ `includePolyfilled`).
+
+Confidence rule (FR-005): in output mode, an instance call with an unknown receiver is `certain` when all
+candidate owners belong to one family (`{Array, TypedArray}` or a single owner); otherwise `probable` (R20).
+
+## Polyfill (new)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `feature` | FeatureId | |
+| `via` | `package` \| `pattern` | which recognizer found it (FR-013) |
+| `package` | string? | for `package`, e.g. `core-js`, `array.prototype.tosorted` |
+| `location` | Location | the import/require, the first mapped source of the package, or the install pattern |
+
+One entry per feature, the first by location order (deterministic). A feature recognized by both keeps
+the `package` entry.
+
+## UnmappedFile (new)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `file` | string | analysed build file, relative to the root |
+| `reason` | `no-source-map` \| `source-map-not-found` \| `invalid-source-map` | R16 |
+| `detail` | string? | e.g. the missing map path or the JSON error |
+
+## Report (changed)
+
+| Field | Type | Change |
+| --- | --- | --- |
+| `schemaVersion` | string | `1.1.0` |
+| `polyfills` | Polyfill[] | **New**, sorted by feature id; always present (empty in source mode without polyfill imports) |
+| `unmapped` | UnmappedFile[] | **New**, sorted by file; always empty in source mode |
+| `options` | `{ includePolyfilled: boolean }` | **New**; records choices that change the minimums, so a comparison of reports made with different options can warn |
+
+## Comparison (changed)
+
+- Cause findings carry the new `origin`, `generated` and `polyfilled` fields unchanged.
+- A feature that becomes polyfilled between base and head lowers the minimums like a removed feature; the
+  cause names the polyfill.
+- New optional `warnings: string[]`: reports made with different `options.includePolyfilled` produce a
+  warning there rather than a silent change.
+
+## Config (changed)
+
+- `includePolyfilled?: boolean` (default `false`).
+
+## Validation rules
+
+- `generated` present ⇒ `location.file` ≠ `generated.file` or positions differ (it is a mapped location).
+- `origin.type = "dependency"` ⇒ `package` matches `^(@[^/]+/)?[^/@][^/]*$`; `version` only if read from
+  the installed `package.json`.
+- `unmapped` non-empty ⇒ `analyzed.kind = "output"`.

@@ -11,6 +11,7 @@ export interface AnalyzeOptions {
   kind?: 'source' | 'output';      // default 'source'
   ignore?: string[];               // extra globs
   config?: Config | string;        // object or path to browser-requirements.config.json
+  includePolyfilled?: boolean;     // M3: count polyfilled features (default false, FR-013)
 }
 
 export function analyze(options: AnalyzeOptions): Promise<Report>;
@@ -26,9 +27,9 @@ export function loadConfig(path: string): Config;  // throws ConfigError
 
 export class ConfigError extends Error {}
 
-export type { Report, Finding, BrowserMinimum, Comparison, TargetSet, TargetCheck, Config, BrowserId, FeatureId, Support, Version };
+export type { Report, Finding, Origin, Polyfill, UnmappedFile, BrowserMinimum, Comparison, TargetSet, TargetCheck, Config, BrowserId, FeatureId, Support, Version };
 
-export const REPORT_SCHEMA_VERSION: string;  // "1.0.0"
+export const REPORT_SCHEMA_VERSION: string;  // "1.1.0" from Milestone 3
 ```
 
 Rules:
