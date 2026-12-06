@@ -89,4 +89,10 @@ describe('CLI analyze with inherited manifests (contracts/cli.md "Inherited mani
     expect(code).toBe(1);
     expect(stdout).toMatch(/list-utils 2\.0\.0 \(manifest\): Array\.prototype\.toSorted/);
   });
+
+  it('prints a one-line summary with --format summary', () => {
+    const { code, stdout } = run(['analyze', 'incident', '--format', 'summary', '--no-inherit']);
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/^✓ Runs on Chrome 110\+ · .* Safari 16\+ .*\(Baseline 2023 · limited by Array\.prototype\.toSorted\)\n$/);
+  });
 });

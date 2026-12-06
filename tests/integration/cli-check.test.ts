@@ -13,6 +13,15 @@ describe('CLI check (US2-4, US2-5, quickstart Scenario 5)', () => {
     expect(stdout).toContain('incident/app.js:3');
   });
 
+  it('prints one summary line and the exceeded targets with --format summary', () => {
+    const { code, stdout } = run(['check', 'incident', '--targets', 'safari >= 15', '--format', 'summary']);
+    expect(code).toBe(1);
+    const lines = stdout.trimEnd().split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^⚠ Runs on Safari 16\+ \(Baseline 2023 · limited by Array\.prototype\.toSorted\)$/);
+    expect(lines[1]).toBe('  ⚠ Safari 16 exceeds target 15 (Array.prototype.toSorted)');
+  });
+
   it('exits 0 when the only violation is suppressed, and still prints the reason', () => {
     const { code, stdout } = run(['check', 'suppressed', '--targets', 'safari >= 15']);
     expect(code).toBe(0);
