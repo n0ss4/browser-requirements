@@ -25,3 +25,6 @@ coverage/
 !tests/fixtures/manifest/lib-stale/dist/
 !tests/fixtures/manifest/**/node_modules/
 !tests/fixtures/manifest/bundled/dist/
+
+# Spec 002 fixture: committed dependency stand-in for the build tool integrations
+!tests/fixtures/integrations/app/node_modules/

@@ -66,6 +66,15 @@ before the rest is built on them.
   origin `unknown`, which defeats US1 scenario 2); forcing visible maps (would deploy files the team
   decided not to ship).
 
+- **Spike outcome (T005, 2026-12-06)**: confirmed on Rollup 4.70, Rolldown 1.3, Vite 8.4, webpack 5.113,
+  Rspack 2.3 and esbuild 0.28 with the fixture app and maps off: every chunk had a map, no map file or asset
+  was left in the output, and emitted code was byte-identical to a build without the integration. (Rolldown
+  first looked different only because its module-path comments name the build directory, which differed
+  between the two spike runs; in the same directory the code is identical.) Map `sources` are relative to the
+  real path of the output directory (Rollup/Rolldown), `webpack:///…` relative to `context` (webpack/Rspack)
+  or relative to the map (esbuild, Vite); all go through `decode()` unchanged. Roots must be compared as real
+  paths: on macOS `os.tmpdir()` is behind the `/var` → `/private/var` symlink, so tests realpath their temp dirs.
+
 ## R5. Which outputs are browser-facing (FR-015)
 
 - **Decision**:
@@ -76,6 +85,9 @@ before the rest is built on them.
     `electron-main`, `electron-preload`); analyse `web`, `webworker`, `browserslist*` and `electron-renderer`.
   - esbuild: skip when `platform` is `'node'`.
 - Every skipped output is recorded with its reason (R9).
+
+- **Spike outcome (T005)**: Vite 8 exposes `this.environment.name` and `this.environment.config.consumer`
+  in `generateBundle`: `client:client` for the default build, `ssr:server` for `build.ssr`. Confirmed.
 
 ## R6. Frameworks whose build cannot host a plugin (FR-016)
 
