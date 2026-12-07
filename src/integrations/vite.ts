@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
-import type { IntegrationOptions, Log } from './core.js';
+import { isEnabled, resolveOptions, type IntegrationOptions, type Log } from './core.js';
+import { appendWarning, createDevChecker, debugLog, isDevModule, type DevChecker } from './dev.js';
 import { RollupHost, type BundleLike, type ContextLike } from './rollup.js';
 
 const environmentOf = (ctx: ContextLike) => ctx.environment;
@@ -98,7 +99,39 @@ export function browserRequirements(options: IntegrationOptions = {}): Plugin[] 
       },
     },
   };
-  return [app, build];
+  return options.dev === true ? [app, build, devPlugin(options)] : [app, build];
+}
+
+/**
+ * Development warnings on the dev server (FR-017 – FR-019, research R10): each project module is checked as
+ * Vite loads it, before any other transform, so the code is the original source and needs no map.
+ */
+function devPlugin(options: IntegrationOptions): Plugin {
+  let checker: DevChecker | undefined;
+  let config: ResolvedConfig | undefined;
+  return {
+    name: 'browser-requirements:dev',
+    apply: 'serve',
+    enforce: 'pre',
+    configResolved(resolved) {
+      config = resolved;
+      if (!isEnabled(options)) return;
+      const root = options.root ? path.resolve(options.root) : packageRoot(resolved.root);
+      const debug = debugLog((message) => resolved.logger.info(message));
+      checker = createDevChecker({ root, options: resolveOptions(options, root), debug });
+    },
+    configureServer() {
+      if (checker) config?.logger.info(checker.startupMessage());
+    },
+    transform(code, id) {
+      if (!checker || !isDevModule(id)) return null;
+      const warnings = checker.check(id, code);
+      if (warnings.length === 0) return null;
+      for (const warning of warnings) config?.logger.warn(warning);
+      // Only appended: every original line stays where it was, so the existing mappings hold.
+      return { code: appendWarning(code, warnings.join('\n')), map: null };
+    },
+  };
 }
 
 export default browserRequirements;

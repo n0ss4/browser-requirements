@@ -1,5 +1,8 @@
 import path from 'node:path';
-import { BuildRun, consoleLog, finishRun, isEnabled, relativeOutput, resolveOptions, type IntegrationOptions, type Log } from './core.js';
+import { fileURLToPath } from 'node:url';
+import { BuildRun, consoleLog, finishRun, isEnabled, relativeOutput, resolveOptions, type IntegrationOptions, type Log, type ResolvedOptions } from './core.js';
+import { appendWarning, createDevChecker, debugLog } from './dev.js';
+import { devHandlers } from './webpack-loader.js';
 
 /*
  * The webpack-API host (webpack 5, Rspack 2). Types are structural: neither bundler is imported, the
@@ -32,9 +35,13 @@ export interface CompilerLike {
   webpack?: BundlerApi;
   rspack?: BundlerApi;
   hooks: { thisCompilation: { tap(name: string, fn: (compilation: CompilationLike) => void): void } };
+  getInfrastructureLogger?(name: string): { info(...args: unknown[]): void; warn(...args: unknown[]): void; debug(...args: unknown[]): void };
 }
 
 const NAME = 'browser-requirements';
+// The loader next to this module: `.js` when built, `.ts` when run from source.
+const here = fileURLToPath(import.meta.url);
+const LOADER = path.join(path.dirname(here), `webpack-loader${path.extname(here)}`);
 const JS = /\.[cm]?js$/;
 const NODE_TARGET = /^(node|async-node|electron-main|electron-preload)/;
 
@@ -52,7 +59,7 @@ const text = (source: Source) => {
 export class BrowserRequirementsPlugin {
   constructor(
     private readonly options: IntegrationOptions = {},
-    private readonly log: Log = consoleLog,
+    private readonly log?: Log,
   ) {}
 
   apply(compiler: CompilerLike): void {
@@ -62,8 +69,11 @@ export class BrowserRequirementsPlugin {
     const tool = compiler.rspack ? 'rspack' : 'webpack';
     const root = this.options.root ? path.resolve(this.options.root) : compiler.context;
     const options = resolveOptions(this.options, root);
-    // Development builds stay silent; development warnings are a separate feature (FR-010, FR-017).
-    if (compiler.options.mode === 'development') return;
+    // Development builds get development warnings when asked for, and no build report (FR-010, FR-017).
+    if (compiler.options.mode === 'development') {
+      if (options.dev) this.applyDev(compiler, root, options);
+      return;
+    }
     const server = isServerTarget(compiler.options.target);
     if (server) return;
     // Hidden maps when the build has none, removed after the analysis (research R4).
@@ -86,10 +96,30 @@ export class BrowserRequirementsPlugin {
         }
         if (forced) for (const asset of assets) if (asset.name.endsWith('.map')) compilation.deleteAsset(asset.name);
         if (run.units.length === 0) return;
-        const outcome = await finishRun(run, this.log);
+        const outcome = await finishRun(run, this.log ?? consoleLog);
         if (outcome.error) compilation.errors.push(api.WebpackError ? new api.WebpackError(outcome.error) : new Error(outcome.error));
       });
     });
+  }
+
+  /**
+   * Development warnings (research R10): a pre-loader checks each project module's original source; the
+   * terminal gets the infrastructure logger, never `compilation.warnings`, which the dev-server overlay shows.
+   */
+  private applyDev(compiler: CompilerLike, root: string, options: ResolvedOptions): void {
+    const infra = compiler.getInfrastructureLogger?.(NAME);
+    // The infrastructure logger prefixes its name itself.
+    const bare = (m: string) => m.replace(/^\[browser-requirements\] /, '');
+    const log: Log = this.log ?? (infra ? { info: (m) => infra.info(bare(m)), warn: (m) => infra.warn(bare(m)) } : consoleLog);
+    const checker = createDevChecker({ root, options, debug: debugLog((m) => (infra ? infra.debug(m) : log.info(m))) });
+    log.info(checker.startupMessage());
+    devHandlers().set(compiler, (file, code) => {
+      const warnings = checker.check(file, code);
+      if (warnings.length === 0) return null;
+      for (const warning of warnings) log.warn(warning);
+      return appendWarning(code, warnings.join('\n'));
+    });
+    compiler.options.module.rules.unshift({ test: /\.[cm]?[jt]sx?$/, exclude: /node_modules/, enforce: 'pre', loader: LOADER });
   }
 }
 
