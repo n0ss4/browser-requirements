@@ -45,7 +45,7 @@ describe.each(['rollup', 'rolldown'] as const)('%s integration (US1)', (tool) =>
     expect(toSorted?.location).toMatchObject({ file: 'src/list/sort.js', line: 2 });
     // The transform is observed, not changed: the written map has the paths it returned.
     const written = JSON.parse(fs.readFileSync(path.join(dir, 'dist/main.js.map'), 'utf8')) as { sources: string[] };
-    expect(written.sources).toContain(path.relative(path.join(dir, 'deploy', 'public'), path.join(dir, 'src/list/sort.js')));
+    expect(written.sources).toContain(path.relative(path.join(dir, 'deploy', 'public'), path.join(dir, 'src/list/sort.js')).split(path.sep).join('/'));
   });
 
   it('without maps: right minimums at build locations, a hint, and no maps made', async () => {
