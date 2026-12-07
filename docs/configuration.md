@@ -47,6 +47,29 @@ with exit code `2` and a message saying what is wrong.
 | `suppressions` | object[] | | Findings to ignore, each with a reason. See [below](#ignoring-findings). |
 | `inherit` | boolean | `true` | Merge the [compatibility manifests](manifests.md) of your dependencies. `--no-inherit` turns it off. |
 | `inheritDevDependencies` | boolean | `false` | Also follow `devDependencies` when inheriting, for apps that bundle libraries listed there. `--inherit-dev-dependencies` turns it on. |
+| `next` | object | | Options of the [Next.js adapter](integrations.md#nextjs). See [below](#nextjs-adapter-options). |
+
+### Next.js adapter options
+
+Next.js loads [build adapters](integrations.md#nextjs) by path, without options, so the adapter reads
+them from the `next` object of this file:
+
+```json
+{
+  "targets": "safari >= 15.4",
+  "next": { "summary": "line", "check": true, "report": { "json": "browsers.json" }, "adapter": "@my-org/next-adapter" }
+}
+```
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `summary` | `"full"`, `"line"` or `false` | `"line"` | What is printed after `next build`. |
+| `check` | boolean or string | `false` | Fail the build when the targets aren't met; a string is a browserslist query. |
+| `report` | object | | Report files to write: `json`, `text`, `markdown` (paths relative to the project). |
+| `adapter` | string | | Another adapter (a module specifier) to call after this one. |
+
+The other keys of the file (`browsers`, `targets`, `suppressions`…) apply to the Next.js build too. Other
+build tools take these options directly in their config; see [Build tool integrations](integrations.md).
 
 ### Browser ids
 
@@ -74,6 +97,10 @@ folder skips everything inside it, so `"dist/legacy"` and `"dist/legacy/**"` are
 
 When analysing source, `node_modules` and `.git` are always skipped. When analysing
 [build output](build-output.md), only `.git` is.
+
+In [build output](build-output.md), a pattern matches both the build files (`dist/legacy/**`) and, when the
+build has source maps, the original sources they contain (`src/legacy/**`): what an ignored source
+contributes to the bundle is left out. Without source maps, only build file paths can match.
 
 ## Where targets come from
 

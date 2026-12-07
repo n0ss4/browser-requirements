@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { byId } from '../data/features.js';
-import type { Config, ConfigSuppression } from '../model/types.js';
+import type { Config, ConfigSuppression, NextOptions } from '../model/types.js';
 
 export const CONFIG_FILE = 'browser-requirements.config.json';
 
@@ -11,7 +11,9 @@ export class ConfigError extends Error {
 }
 
 const FEATURE_PATTERN = /^(javascript|api)\.[A-Za-z0-9_.$-]+$/;
-const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies']);
+const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies', 'next']);
+const NEXT_KEYS = new Set(['summary', 'check', 'report', 'adapter']);
+const REPORT_KEYS = new Set(['json', 'text', 'markdown']);
 const SUPPRESSION_KEYS = new Set(['feature', 'files', 'reason']);
 
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -49,6 +51,7 @@ export function validateConfig(value: unknown, source = 'configuration'): Config
     if (typeof raw[key] !== 'boolean') throw new ConfigError(`${source}: "${key}" must be true or false`);
     config[key] = raw[key];
   }
+  if (raw.next !== undefined) config.next = validateNext(raw.next, `${source}: "next"`);
   if (raw.suppressions !== undefined) {
     if (!Array.isArray(raw.suppressions)) throw new ConfigError(`${source}: "suppressions" must be an array`);
     config.suppressions = raw.suppressions.map((s: unknown, i): ConfigSuppression => {
@@ -66,6 +69,37 @@ export function validateConfig(value: unknown, source = 'configuration'): Config
     });
   }
   return config;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Validates the Next.js adapter options (spec 002). */
+function validateNext(value: unknown, where: string): NextOptions {
+  if (!isObject(value)) throw new ConfigError(`${where} must be an object`);
+  for (const key of Object.keys(value)) if (!NEXT_KEYS.has(key)) throw new ConfigError(`${where}: unknown key "${key}"`);
+  const next: NextOptions = {};
+  const { summary, check, report, adapter } = value;
+  if (summary !== undefined) {
+    if (summary !== false && summary !== 'full' && summary !== 'line') throw new ConfigError(`${where}: "summary" must be "full", "line" or false`);
+    next.summary = summary;
+  }
+  if (check !== undefined) {
+    if (typeof check !== 'boolean' && typeof check !== 'string') throw new ConfigError(`${where}: "check" must be true, false or a browserslist query`);
+    next.check = check;
+  }
+  if (report !== undefined) {
+    if (!isObject(report)) throw new ConfigError(`${where}: "report" must be an object`);
+    for (const [key, file] of Object.entries(report)) {
+      if (!REPORT_KEYS.has(key)) throw new ConfigError(`${where}: "report" has an unknown key "${key}"`);
+      if (typeof file !== 'string' || file === '') throw new ConfigError(`${where}: "report.${key}" must be a file path`);
+    }
+    next.report = report as NextOptions['report'];
+  }
+  if (adapter !== undefined) {
+    if (typeof adapter !== 'string' || adapter === '') throw new ConfigError(`${where}: "adapter" must be a module name or path`);
+    next.adapter = adapter;
+  }
+  return next;
 }
 
 /** Reads and validates a browser-requirements.config.json file. */

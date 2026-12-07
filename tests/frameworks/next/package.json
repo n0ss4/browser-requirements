@@ -1,0 +1,12 @@
+{
+  "name": "framework-next",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "next build" },
+  "dependencies": {
+    "browser-requirements": "file:../../..",
+    "next": "16.5.0",
+    "react": "^19",
+    "react-dom": "^19"
+  }
+}

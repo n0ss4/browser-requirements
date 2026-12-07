@@ -19,7 +19,7 @@ describe('CLI analyze (contracts/cli.md)', () => {
     const { code } = run(['analyze', 'incident', '--format', 'json', '--output', out]);
     expect(code).toBe(0);
     const report = JSON.parse(fs.readFileSync(out, 'utf8'));
-    expect(report.schemaVersion).toBe('1.2.0');
+    expect(report.schemaVersion).toBe('1.3.0');
     expect(report.browsers.find((b: { browser: string }) => b.browser === 'safari').minimum).toBe('16');
   });
 
@@ -88,5 +88,11 @@ describe('CLI analyze with inherited manifests (contracts/cli.md "Inherited mani
     const { code, stdout } = run(['check', 'src', '--targets', 'safari >= 15.4'], APP);
     expect(code).toBe(1);
     expect(stdout).toMatch(/list-utils 2\.0\.0 \(manifest\): Array\.prototype\.toSorted/);
+  });
+
+  it('prints a one-line summary with --format summary', () => {
+    const { code, stdout } = run(['analyze', 'incident', '--format', 'summary', '--no-inherit']);
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/^✓ Runs on Chrome 110\+ · .* Safari 16\+ .*\(Baseline 2023 · limited by Array\.prototype\.toSorted\)\n$/);
   });
 });

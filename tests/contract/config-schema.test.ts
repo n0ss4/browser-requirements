@@ -33,4 +33,15 @@ describe('config contract', () => {
       expect(() => validateConfig({ [key]: 'no' })).toThrow(ConfigError);
     }
   });
+
+  it('next is an object of Next.js adapter options in both the schema and the loader (spec 002)', () => {
+    const next = { summary: 'line', check: 'safari >= 16', report: { json: 'br.json' }, adapter: '@acme/next-adapter' };
+    expect(validate({ next })).toBe(true);
+    expect(validateConfig({ next })).toEqual({ next });
+    expect(validate({ next: { check: true, summary: false } })).toBe(true);
+    for (const bad of [{ deploy: true }, { summary: 'short' }, { check: 1 }, { report: { pdf: 'x' } }, { adapter: 3 }]) {
+      expect(validate({ next: bad })).toBe(false);
+      expect(() => validateConfig({ next: bad })).toThrow(ConfigError);
+    }
+  });
 });

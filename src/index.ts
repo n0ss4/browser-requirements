@@ -1,4 +1,5 @@
-export { analyze, type AnalyzeOptions } from './analysis/analyze.js';
+export { analyze, analyzeOutput, type AnalyzeOptions, type AnalyzeOutputOptions } from './analysis/analyze.js';
+export type { OutputUnit } from './analysis/units.js';
 export { PathNotFoundError } from './analysis/files.js';
 export { compare } from './model/compare.js';
 export { createManifest, manifestDiff, manifestErrors, ManifestError, readManifest } from './model/manifest.js';
@@ -11,8 +12,11 @@ export { MANIFEST_SCHEMA_VERSION, REPORT_SCHEMA_VERSION } from './model/types.js
 export type {
   BrowserId,
   BrowserMinimum,
+  BuildInfo,
+  BuildTool,
   Comparison,
   Config,
+  ExcludedOutput,
   FeatureId,
   Finding,
   Inherited,

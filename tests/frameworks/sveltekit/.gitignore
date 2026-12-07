@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.output/
+.nuxt/
+.svelte-kit/
+.astro/
+.react-router/
+br.json
+package-lock.json

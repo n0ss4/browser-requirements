@@ -110,6 +110,19 @@ describe('normalizing source paths (research R17)', () => {
   it('resolves relative sources against the map directory and sourceRoot', () => {
     expect(normalizeSource('../src/a.ts', { mapDir, root })).toBe('src/a.ts');
     expect(normalizeSource('a.ts', { mapDir, root, sourceRoot: '../src/' })).toBe('src/a.ts');
+  });
+
+  it('resolves Turbopack [project] sources from the closest ancestor that has them (Next.js)', () => {
+    const workspace = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'turbo-')));
+    const app = path.join(workspace, 'apps', 'web');
+    fs.mkdirSync(path.join(app, 'app'), { recursive: true });
+    fs.mkdirSync(path.join(app, '.next', 'static', 'chunks'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'app', 'page.jsx'), '');
+    // Next.js writes a package.json into .next, which must not be taken for the project directory.
+    fs.writeFileSync(path.join(app, '.next', 'package.json'), '{"type":"commonjs"}');
+    const ctx = { mapDir: path.join(app, '.next', 'static', 'chunks'), root: app };
+    expect(normalizeSource('turbopack:///[project]/apps/web/app/page.jsx', ctx)).toBe('app/page.jsx');
+    expect(normalizeSource('turbopack:///[project]/apps/web/node_modules/next/dist/x.js', ctx)).toBe('node_modules/next/dist/x.js');
     expect(normalizeSource('../../outside/a.ts', { mapDir, root })).toBe('../outside/a.ts');
   });
 
@@ -123,5 +136,19 @@ describe('normalizing source paths (research R17)', () => {
   it('converts absolute paths and file: URLs to root-relative POSIX paths', () => {
     expect(normalizeSource(path.join(root, 'src', 'a.ts'), { mapDir, root })).toBe('src/a.ts');
     expect(normalizeSource(`file://${path.join(root, 'src', 'a.ts').split(path.sep).join('/')}`, { mapDir, root })).toBe('src/a.ts');
+  });
+});
+
+describe('source paths written for the deploy folder (research R4)', () => {
+  it('finds a relative source that does not exist where written, from the map folder upwards', () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'br-relocate-')));
+    fs.mkdirSync(path.join(root, 'app'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'app/app.vue'), '<template />\n');
+    // Nuxt: the map is analysed in node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt, but its sources were
+    // written for .output/public/_nuxt, two folders deep.
+    const mapDir = path.join(root, 'node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt');
+    expect(normalizeSource('../../app/app.vue', { mapDir, root })).toBe('app/app.vue');
+    // Paths that exist as written, or nowhere, are left as written.
+    expect(normalizeSource('../x.js', { mapDir, root })).toBe('node_modules/.cache/nuxt/.nuxt/dist/client/x.js');
   });
 });

@@ -12,6 +12,7 @@ import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.j
 import type { Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
 import { formatReport } from '../output/index.js';
+import { targetWarnings } from '../output/summary.js';
 import { writeManifest } from '../output/package-json.js';
 import { shouldColor } from '../output/style.js';
 import { targetCheckToText } from '../output/text.js';
@@ -77,8 +78,8 @@ function analyzeOptions(command: Command, withFormat: string[]): Command {
     .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests');
 }
 
-analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json']).action(
-  async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' }, command: Command) => {
+analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json', 'summary']).action(
+  async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' | 'summary' }, command: Command) => {
     if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
     const report = await analyze({
       paths,
@@ -90,7 +91,7 @@ analyzeOptions(program.command('analyze').description('Compute the minimum brows
       inherit: inheritFlag(command),
       inheritDevDependencies: opts.inheritDevDependencies,
     });
-    const color = !opts.output && opts.format === 'text' && shouldColor();
+    const color = !opts.output && opts.format !== 'json' && shouldColor();
     write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
   },
 );
@@ -107,9 +108,9 @@ program
     write(opts.output, formatComparison(comparison, opts.format));
   });
 
-analyzeOptions(program.command('check').description('Fail when the minimums exceed the browser targets'), ['text', 'json'])
+analyzeOptions(program.command('check').description('Fail when the minimums exceed the browser targets'), ['text', 'json', 'summary'])
   .option('--targets <query>', 'browserslist query (default: config targets, browserslist config, then "defaults")')
-  .action(async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json'; targets?: string }, command: Command) => {
+  .action(async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' | 'summary'; targets?: string }, command: Command) => {
     const root = process.cwd();
     const configFile = opts.config ? path.resolve(opts.config) : findConfig(root, paths);
     const config = configFile ? loadConfig(configFile) : {};
@@ -134,6 +135,8 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
     const check = checkTargets(report, targets);
     if (opts.format === 'json') {
       write(opts.output, `${JSON.stringify({ report, targetCheck: check }, null, 2)}\n`);
+    } else if (opts.format === 'summary') {
+      write(opts.output, formatReport(report, 'summary', { color: !opts.output && shouldColor(), warnings: targetWarnings(check) }));
     } else {
       const color = !opts.output && shouldColor();
       write(opts.output, `${formatReport(report, 'text', { details: opts.details, color })}\n${targetCheckToText(targets, check, { color })}`);

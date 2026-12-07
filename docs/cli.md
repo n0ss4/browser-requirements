@@ -23,7 +23,7 @@ browser-requirements analyze [paths...] [options]
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--format <text\|json>` | `text` | `json` follows [the report schema](reading-the-report.md#the-json-report) |
+| `--format <text\|json\|summary>` | `text` | `json` follows [the report schema](reading-the-report.md#the-json-report); `summary` is [one line](#one-line-summary) |
 | `--output <file>` | stdout | Write the result to a file |
 | `--browsers <ids>` | the 9 [default browsers](configuration.md#browser-ids) | Comma-separated browser ids, e.g. `chrome,safari,safari_ios` |
 | `--kind <source\|output>` | `source` | `output` analyses [build output](build-output.md): source maps, package names, minified-code rule |
@@ -45,7 +45,21 @@ browser-requirements analyze src --details                       # everything
 browser-requirements analyze src --format json --output report.json
 browser-requirements analyze dist --kind output                  # what ships
 browser-requirements analyze src --no-inherit                    # your code only, without dependencies' manifests
+browser-requirements analyze dist --kind output --format summary # one line, for build logs
 ```
+
+### One-line summary
+
+`--format summary` prints the minimums on one line, the same line the
+[build tool integrations](integrations.md) print with `summary: 'line'`:
+
+```text
+$ browser-requirements analyze dist --kind output --format summary
+✓ Runs on Chrome 110+ · Edge 110+ · Firefox 115+ · Safari 16+ · Samsung Internet 21.0+ … (Baseline 2023 · limited by Array.prototype.toSorted)
+```
+
+Warnings (targets not met, files without source maps, invalid manifests) follow on indented lines starting
+with `⚠`, and the first character becomes `⚠`. `check` accepts it too; exit codes don't change.
 
 ### Inherited manifests
 
