@@ -138,3 +138,17 @@ describe('normalizing source paths (research R17)', () => {
     expect(normalizeSource(`file://${path.join(root, 'src', 'a.ts').split(path.sep).join('/')}`, { mapDir, root })).toBe('src/a.ts');
   });
 });
+
+describe('source paths written for the deploy folder (research R4)', () => {
+  it('finds a relative source that does not exist where written, from the map folder upwards', () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'br-relocate-')));
+    fs.mkdirSync(path.join(root, 'app'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'app/app.vue'), '<template />\n');
+    // Nuxt: the map is analysed in node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt, but its sources were
+    // written for .output/public/_nuxt, two folders deep.
+    const mapDir = path.join(root, 'node_modules/.cache/nuxt/.nuxt/dist/client/_nuxt');
+    expect(normalizeSource('../../app/app.vue', { mapDir, root })).toBe('app/app.vue');
+    // Paths that exist as written, or nowhere, are left as written.
+    expect(normalizeSource('../x.js', { mapDir, root })).toBe('node_modules/.cache/nuxt/.nuxt/dist/client/x.js');
+  });
+});

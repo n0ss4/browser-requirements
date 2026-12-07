@@ -15,6 +15,12 @@ export interface OutputUnit {
   map?: string | object | null;
   /** Absolute directory the map's `sources` are relative to. Default: directory of `file`. */
   mapDir?: string;
+  /**
+   * The source modules the build put in this file, as the bundler reports them (absolute or root-relative
+   * paths; virtual ids are ignored). Used only when the file has no source map, to recognise the polyfill
+   * packages (core-js…) and the dependencies it bundles; locations still need a map.
+   */
+  modules?: readonly string[];
 }
 
 /** Units in a stable order, so results do not depend on the host's emit order (research R2). */

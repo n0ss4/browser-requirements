@@ -34,15 +34,17 @@ async function start(options: object) {
 }
 
 describe('Vite dev server warnings (US4, research R10)', () => {
-  it('warns once in the terminal and once in the served module, and never blocks', async () => {
+  it('warns once in the terminal, never changes the served module, and never blocks', async () => {
     const { server, lines, warnings } = await start({ dev: true, targets: 'safari >= 15.4' });
-    expect(lines.join('\n')).toContain('[browser-requirements] development hints against safari >= 15.4 (from the configured targets); production builds are authoritative.');
+    const plain = await start({ targets: 'safari >= 15.4' });
+    const untouched = (await plain.server.transformRequest('/src/list/sort.js'))!.code;
+    await plain.server.close();
+    expect(lines.join('\n')).toContain('[browser-requirements] development hints against safari >= 15.4 (from the targets option or browser-requirements.config.json); production builds are authoritative.');
 
     const first = await server.transformRequest('/src/list/sort.js');
     expect(warnings()).toHaveLength(1);
     expect(warnings()[0]).toMatch(WARNING);
-    const last = first!.code.trimEnd().split('\n').at(-1)!;
-    expect(last).toMatch(/^console\.warn\("\[browser-requirements\] Array\.prototype\.toSorted in src\/list\/sort\.js:2:\d+/);
+    expect(first!.code).toBe(untouched);
 
     // Same module again (a new transform after invalidation) and another module using the same feature.
     server.moduleGraph.invalidateAll();

@@ -19,42 +19,45 @@ export function browserRequirements(options: IntegrationOptions = {}, log: Log =
       if (initial.platform === 'node') return;
       const root = options.root ? path.resolve(options.root) : (initial.absWorkingDir ?? process.cwd());
       const resolved = resolveOptions(options, root);
-      const forced = !initial.sourcemap;
-      if (forced) initial.sourcemap = 'external';
-      initial.metafile = true;
+      // The build's options are the project's: nothing is turned on here (not `metafile`, not `sourcemap`).
+      // The outputs are known from `write: false` or from the project's own `metafile`.
+      if (initial.write !== false && !initial.metafile) {
+        log.warn(`${NAME}: the build's outputs are unknown, so nothing is analysed. Set esbuild's \`metafile: true\` (or \`write: false\`) to analyse them.`);
+        return;
+      }
 
       build.onEnd(async (result) => {
         if (result.errors.length > 0) return undefined;
         const run = new BuildRun('esbuild', root, resolved);
         const base = initial.absWorkingDir ?? process.cwd();
+        // The inputs each output contains, from the project's metafile (when it has one).
+        const inputs = new Map<string, string[]>();
+        for (const [out, meta] of Object.entries(result.metafile?.outputs ?? {})) {
+          const used = Object.entries(meta.inputs).filter(([, input]) => input.bytesInOutput > 0);
+          inputs.set(path.resolve(base, out), used.map(([file]) => path.resolve(base, file)));
+        }
+        const modulesOf = (absolute: string) => {
+          const found = inputs.get(absolute);
+          return found ? { modules: found } : {};
+        };
         if (result.outputFiles) {
           const byPath = new Map(result.outputFiles.map((f) => [f.path, f]));
           for (const out of result.outputFiles) {
             if (!JS.test(out.path)) continue;
             const map = byPath.get(`${out.path}.map`);
-            run.addUnit({ file: relativeOutput(root, out.path), code: out.text, map: map ? map.text : out.text.includes('sourceMappingURL=data:') ? undefined : null, mapDir: path.dirname(out.path) });
-          }
-          if (forced) {
-            for (let i = result.outputFiles.length - 1; i >= 0; i--) if (result.outputFiles[i]!.path.endsWith('.map')) result.outputFiles.splice(i, 1);
+            run.addUnit({ file: relativeOutput(root, out.path), code: out.text, map: map ? map.text : out.text.includes('sourceMappingURL=data:') ? undefined : null, mapDir: path.dirname(out.path), ...modulesOf(out.path) });
           }
         } else {
-          for (const out of Object.keys(result.metafile?.outputs ?? {})) {
-            if (!JS.test(out)) continue;
-            const absolute = path.resolve(base, out);
+          for (const absolute of inputs.keys()) {
+            if (!JS.test(absolute)) continue;
             const mapFile = `${absolute}.map`;
             const hasMap = fs.existsSync(mapFile);
-            run.addUnit({ file: relativeOutput(root, absolute), code: fs.readFileSync(absolute, 'utf8'), ...(hasMap ? { map: fs.readFileSync(mapFile, 'utf8') } : {}), mapDir: path.dirname(absolute) });
-            if (forced && hasMap) run.addedMaps.push(mapFile);
+            run.addUnit({ file: relativeOutput(root, absolute), code: fs.readFileSync(absolute, 'utf8'), ...(hasMap ? { map: fs.readFileSync(mapFile, 'utf8') } : {}), mapDir: path.dirname(absolute), ...modulesOf(absolute) });
           }
         }
-        try {
-          if (run.units.length === 0) return undefined;
-          const outcome = await finishRun(run, log);
-          return outcome.error ? { errors: [{ text: outcome.error, pluginName: NAME }] } : undefined;
-        } finally {
-          for (const file of run.addedMaps) fs.rmSync(file, { force: true });
-          if (forced && result.metafile) for (const out of Object.keys(result.metafile.outputs)) if (out.endsWith('.map')) delete result.metafile.outputs[out];
-        }
+        if (run.units.length === 0) return undefined;
+        const outcome = await finishRun(run, log);
+        return outcome.error ? { errors: [{ text: outcome.error, pluginName: NAME }] } : undefined;
       });
     },
   };

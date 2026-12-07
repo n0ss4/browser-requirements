@@ -11,7 +11,7 @@ import { REPORT_SCHEMA_VERSION, type BrowserId, type BuildInfo, type Config, typ
 import { TOOL_VERSION } from '../version.js';
 import { addBundledPackages, findConsumerPackage, readDependencies, type DependencyGraph } from './dependencies.js';
 import { discoverFiles, globToRegExp } from './files.js';
-import { markPolyfilled, mergePolyfills, packagesFromSources, polyfillsFromInstalls, polyfillsFromSources, polyfillsFromSpecifiers } from './polyfills.js';
+import { markPolyfilled, mergePolyfills, packagesFromFiles, packagesFromSources, polyfillsFromFiles, polyfillsFromInstalls, polyfillsFromSources, polyfillsFromSpecifiers } from './polyfills.js';
 import { originOf, type VersionCache } from './origin.js';
 import { parseFile } from './parse.js';
 import { decodeOrUnmapped, loadSourceMap, mapPosition, sourceLine, sourceText, type LoadedMap, type MapResult } from './sourcemaps.js';
@@ -75,12 +75,12 @@ export async function analyzeOutput(options: AnalyzeOutputOptions): Promise<Repo
     seen.add(u.file);
   }
   const settings = resolveSettings(options, root, ['.']);
-  const ignore = [...(settings.config.ignore ?? []), ...(options.ignore ?? [])].map(globToRegExp);
-  const units = sortUnits(options.units).filter((u) => !ignore.some((re) => re.test(u.file)));
+  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)));
   const pending: PendingUnit[] = units.map((u) => ({
     file: u.file,
     read: () => u.code,
     ...(u.map !== undefined ? { map: u.map, mapDir: u.mapDir ?? defaultMapDir(root, u.file) } : {}),
+    ...(u.modules ? { modules: u.modules } : {}),
   }));
   return assembleReport(analyseUnits(pending, 'output', root, settings), 'output', root, units.length, settings, options.build);
 }
@@ -94,6 +94,8 @@ interface Settings {
   inheritDevDependencies: boolean;
   inheritance: DependencyGraph;
   consumer?: string;
+  /** `ignore` from the configuration and the options, as patterns over root-relative paths. */
+  ignore: RegExp[];
 }
 
 function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: string, paths: readonly string[]): Settings {
@@ -102,7 +104,8 @@ function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: 
   const includePolyfilled = options.includePolyfilled ?? config.includePolyfilled ?? false;
   const inheritDevDependencies = options.inheritDevDependencies ?? config.inheritDevDependencies ?? false;
   const { inheritance, consumer } = readInheritance(options.inherit ?? config.inherit ?? true, root, paths, browsers, inheritDevDependencies);
-  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ...(consumer ? { consumer } : {}) };
+  const ignore = [...(config.ignore ?? []), ...(options.ignore ?? [])].map(globToRegExp);
+  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, ...(consumer ? { consumer } : {}) };
 }
 
 /** A file waiting to be analysed. `map` undefined → looked up on disk (output only). */
@@ -111,6 +114,8 @@ interface PendingUnit {
   read: () => string;
   map?: string | object | null;
   mapDir?: string;
+  /** The bundler's module list (OutputUnit.modules). */
+  modules?: readonly string[];
 }
 
 interface Analysed {
@@ -143,24 +148,53 @@ function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', 
     }
     // Throws ConfigError for malformed inline suppressions.
     applyInlineSuppressions(result.findings, parseInlineSuppressions(file, result.parsed));
-    const filePolyfills = [...polyfillsFromSpecifiers(result.specifiers), ...polyfillsFromInstalls(result.installs)];
+    let filePolyfills = [...polyfillsFromSpecifiers(result.specifiers), ...polyfillsFromInstalls(result.installs)];
     if (kind === 'output') {
       // The map is dropped with the AST after each file (research R21).
       const loaded = mapOf(unit, code, root);
       if ('map' in loaded) {
         mapFindings(result.findings, loaded.map, root, versions);
         for (const p of filePolyfills) p.location = mapLocation(p.location, loaded.map);
-        filePolyfills.push(...polyfillsFromSources(loaded.map));
+        append(filePolyfills, polyfillsFromSources(loaded.map));
+        // `ignore` also covers original sources, as when the sources themselves are analysed: what an
+        // ignored source contributes to the bundle is left out.
+        if (settings.ignore.length > 0) {
+          const kept = (file: string) => !settings.ignore.some((re) => re.test(file));
+          result.findings = result.findings.filter((f) => kept(f.location.file));
+          filePolyfills = filePolyfills.filter((p) => kept(p.location.file));
+        }
         for (const name of packagesFromSources(loaded.map)) out.bundledPackages.add(name);
       } else {
         out.unmapped.push(loaded.unmapped);
         for (const f of result.findings) f.origin = { type: 'unknown' };
+        // Without a map, the bundler's module list still says which polyfill packages and dependencies
+        // the file contains (not where): the same files a map's sources would name.
+        const modules = moduleFiles(unit.modules ?? [], root).filter((file) => !settings.ignore.some((re) => re.test(file)));
+        append(filePolyfills, polyfillsFromFiles(modules));
+        for (const name of packagesFromFiles(modules)) out.bundledPackages.add(name);
       }
     }
-    out.polyfillCandidates.push(...filePolyfills);
-    out.findings.push(...result.findings);
+    append(out.polyfillCandidates, filePolyfills);
+    append(out.findings, result.findings);
   }
   return out;
+}
+
+/** Root-relative POSIX paths of a bundler's module ids: queries dropped, virtual ids (`\0…`) left out. */
+function moduleFiles(ids: readonly string[], root: string): string[] {
+  const files = new Set<string>();
+  for (const id of ids) {
+    if (id.includes('\0')) continue;
+    const file = id.split('?')[0]!;
+    if (file === '') continue;
+    files.add(path.isAbsolute(file) ? path.relative(root, file).split(path.sep).join('/') : file.split(path.sep).join('/'));
+  }
+  return [...files].sort();
+}
+
+/** `target.push(...items)` without spreading: one large file can have more findings than a call takes arguments. */
+function append<T>(target: T[], items: readonly T[]): void {
+  for (const item of items) target.push(item);
 }
 
 /** The unit's own map when the host gave one, else the one found on disk. */

@@ -36,8 +36,17 @@ describe('applyGate (FR-011, FR-012)', () => {
     const targets = resolveTargets('safari >= 15.4', FIXTURES);
     const gate = applyGate(report, targets, true);
     expect(gate.failed).toBe(true);
-    expect(gate.message).toBe(targetCheckToText(targets, checkTargets(report, targets)).trimEnd());
+    expect(gate.message).toBe(targetCheckToText(targets, checkTargets(report, targets), { sourceLabel: 'from the check option' }).trimEnd());
     expect(gate.message).toContain('Array.prototype.toSorted');
+  });
+
+  it('names where the targets came from in integration terms, never CLI flags', async () => {
+    const report = await incident();
+    const fromCheck = applyGate(report, resolveTargets('safari >= 15.4', FIXTURES), true).message!;
+    expect(fromCheck).toContain('Targets: safari >= 15.4 (from the check option)');
+    expect(fromCheck).not.toContain('--targets');
+    const fromConfig = applyGate(report, resolveTargets(undefined, FIXTURES, 'safari >= 15.4'), true).message!;
+    expect(fromConfig).toContain('Targets: safari >= 15.4 (from the targets option or browser-requirements.config.json)');
   });
 
   it('only warns when the gate is off', async () => {

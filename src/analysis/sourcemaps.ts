@@ -83,7 +83,23 @@ export function normalizeSource(source: string, ctx: NormalizeContext): string {
   }
   if (path.isAbsolute(source)) return relativeTo(ctx.root, source);
   const withRoot = ctx.sourceRoot ? path.join(ctx.sourceRoot, source) : source;
-  return relativeTo(ctx.root, path.resolve(ctx.mapDir, withRoot));
+  return relativeTo(ctx.root, relocated(path.resolve(ctx.mapDir, withRoot), withRoot, ctx));
+}
+
+/**
+ * Some builds write source paths for the folder the files are deployed to, not the one they are built in
+ * (Nuxt: `.output/public` instead of `.nuxt/dist/client`), so `../` leads elsewhere. When the path as
+ * written does not exist, the rest after the leading `../` is looked for from the map's folder upwards,
+ * as for Turbopack; when it is nowhere on disk, the path stays as written.
+ */
+function relocated(resolved: string, source: string, ctx: NormalizeContext): string {
+  if (!source.startsWith('../') || fs.existsSync(resolved)) return resolved;
+  const rest = source.replace(/^(\.\.\/)+/, '');
+  for (let dir = ctx.mapDir; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, rest);
+    if (fs.existsSync(candidate)) return candidate;
+    if (dir === ctx.root || path.dirname(dir) === dir) return resolved;
+  }
 }
 
 /** Decodes a source map (JSON text or parsed object); `sources` resolve from `mapDir` (research R17). */

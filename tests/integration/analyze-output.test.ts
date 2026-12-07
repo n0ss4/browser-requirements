@@ -41,3 +41,12 @@ describe('analyzeOutput: in-memory build output (FR-003, research R1)', () => {
     expect((await analyzeOutput({ root: SHIP, units, build })).analyzed.build).toEqual(build);
   });
 });
+
+describe('large files', () => {
+  it('handles a file with more findings than a function call takes arguments', async () => {
+    const uses = 200_000;
+    const code = 'const a = [];\n' + 'a.at(0);'.repeat(uses) + '\n';
+    const report = await analyzeOutput({ root: process.cwd(), units: [{ file: 'dist/big.js', code, map: null }], inherit: false });
+    expect(report.findings.length).toBe(uses);
+  }, 60_000);
+});

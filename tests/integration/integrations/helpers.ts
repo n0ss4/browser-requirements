@@ -48,8 +48,8 @@ export function captureLogs(): Captured {
 export const readReport = (file: string): Report => JSON.parse(fs.readFileSync(file, 'utf8')) as Report;
 
 /** The CLI's report on a build output directory, analysed from `dir` (the project root). */
-export function cliReport(dir: string, outDir: string): Report {
-  const { code, stdout, stderr } = run(['analyze', outDir, '--kind', 'output', '--format', 'json'], dir);
+export function cliReport(dir: string, outDir: string, extra: string[] = []): Report {
+  const { code, stdout, stderr } = run(['analyze', outDir, '--kind', 'output', '--format', 'json', ...extra], dir);
   if (code !== 0) throw new Error(`analyze failed (${code}): ${stderr}`);
   return JSON.parse(stdout) as Report;
 }

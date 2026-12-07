@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { resolveOptions, type IntegrationOptions } from '../../../src/integrations/core.js';
-import { appendWarning, createDevChecker } from '../../../src/integrations/dev.js';
+import { createDevChecker } from '../../../src/integrations/dev.js';
 
 const project = (config: object = { targets: 'safari >= 15.4' }) => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'br-dev-')));
@@ -83,7 +83,7 @@ describe('development warnings (FR-017 – FR-019, research R10)', () => {
 
   it('names the targets and their source at startup', () => {
     expect(checker().dev.startupMessage()).toBe(
-      '[browser-requirements] development hints against safari >= 15.4 (from the configured targets); production builds are authoritative.',
+      '[browser-requirements] development hints against safari >= 15.4 (from the targets option or browser-requirements.config.json); production builds are authoritative.',
     );
     expect(checker({}, { check: 'firefox >= 102' }).dev.startupMessage()).toContain('against firefox >= 102 (from the check option)');
   });
@@ -100,18 +100,5 @@ describe('development warnings (FR-017 – FR-019, research R10)', () => {
     const dev = createDevChecker({ root, options: resolveOptions({ dev: true }, root) });
     expect(dev.startupMessage()).toContain('against safari >= 15.4 (from the project browserslist config)');
     expect(dev.check('src/a.ts', '[3, 1].toSorted();\n')).toHaveLength(1);
-  });
-});
-
-describe('appendWarning', () => {
-  it('appends one console.warn on a new last line and keeps earlier lines', () => {
-    const message = '[browser-requirements] Array.prototype.toSorted in src/a.ts:1:1 needs Safari 16 (target 15.4)';
-    for (const code of ['const a = 1;\nexport { a };\n', 'const a = 1;\nexport { a };']) {
-      const out = appendWarning(code, message);
-      const lines = out.replace(/\n$/, '').split('\n');
-      expect(lines.slice(0, -1).join('\n')).toBe(code.replace(/\n$/, ''));
-      expect(lines.at(-1)).toBe(`console.warn(${JSON.stringify(message)});`);
-      expect(out.match(/console\.warn/g)).toHaveLength(1);
-    }
   });
 });

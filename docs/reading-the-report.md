@@ -143,7 +143,7 @@ Abridged example:
 
 ```json
 {
-  "schemaVersion": "1.2.0",
+  "schemaVersion": "1.3.0",
   "tool": { "name": "browser-requirements", "version": "0.3.0" },
   "analyzed": { "kind": "source", "root": ".", "files": 3 },
   "datasets": { "browser-compat-data": "8.1.12", "web-features": "3.49.0", "core-js-compat": "3.51.0" },
@@ -184,7 +184,7 @@ Abridged example:
 | Field | Meaning |
 | --- | --- |
 | `schemaVersion` | Version of the report format. Minor versions only add fields. |
-| `analyzed` | `kind` (`source` or `output`) and number of files. Paths in the report are relative to the directory you ran from. |
+| `analyzed` | `kind` (`source` or `output`) and number of files. Paths in the report are relative to the directory you ran from. Reports from a [build tool integration](integrations.md) add `build` (since 1.3.0): the `tool` (`vite`, `rollup`, `rolldown`, `webpack`, `rspack`, `esbuild` or `next`), the `environment` when the tool has several, and `excluded`, the outputs not analysed with their `reason` (`server-output`, `not-javascript`, `excluded-by-option` or `nomodule-polyfill`, Next.js's legacy polyfills). |
 | `datasets` | Versions of the data used, so a result can be reproduced and explained later. |
 | `browsers[]` | Per browser: `minimum` (a version, `"not-supported"`, `"unknown"`, or `null` for "any"), `limitedBy` (feature ids), `next` (up to 5 next features), and optionally `couldRiseTo` (with `package` when it comes from a manifest) and `partialSince`. With inheritance, `codeMinimum` is the minimum of your code alone and `limitedByPackages` lists the dependencies (`package`, `version`, `features`) whose manifest sets `minimum`. |
 | `baseline` | `status` is `"high"` (widely available), `"low"` (newly available) or `false`, with the `year`. |

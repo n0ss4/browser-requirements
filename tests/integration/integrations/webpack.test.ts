@@ -30,35 +30,62 @@ let logs: Captured | undefined;
 afterEach(() => logs?.restore());
 
 describe.each(['webpack', 'rspack'] as const)('%s integration (US1)', (tool) => {
-  it('ends the build with the minimums, mapped to original sources, without adding map files', async () => {
+  it('without maps: right minimums at build locations, a hint, and no maps made', async () => {
     const dir = copyFixture();
     logs = captureLogs();
     const { errors } = await compile(tool, dir, { report: { json: 'br.json' } });
     logs.restore();
     expect(errors).toEqual([]);
+    expect(logs.text()).toMatch(/Safari\s+16\s+Array\.prototype\.toSorted\s+dist\/main\.js:\d+:/);
+    expect(logs.text()).toContain('1 output file has no source map. The minimums are right');
+    expect(listFiles(path.join(dir, 'dist'))).toEqual(['main.js']);
+    expect(readReport(path.join(dir, 'br.json')).unmapped).toEqual([{ file: 'dist/main.js', reason: 'no-source-map' }]);
+  });
+
+  it("with the build's own maps: maps the minimums to original sources, and leaves the maps as they are", async () => {
+    const dir = copyFixture();
+    await compile(tool, dir, false, { devtool: 'hidden-source-map' });
+    const own = fs.readFileSync(path.join(dir, 'dist/main.js.map'), 'utf8');
+    logs = captureLogs();
+    const { errors } = await compile(tool, dir, { report: { json: 'br.json' } }, { devtool: 'hidden-source-map' });
+    logs.restore();
+    expect(errors).toEqual([]);
     // Terser may inline `sorted` into its call site in src/main.js; the location is still original source.
     expect(logs.text()).toMatch(/Safari\s+16\s+Array\.prototype\.toSorted\s+src\/(list\/sort|main)\.js:\d+:/);
-    expect(listFiles(path.join(dir, 'dist'))).toEqual(['main.js']);
+    expect(logs.text()).not.toContain('no source map');
+    expect(listFiles(path.join(dir, 'dist'))).toEqual(['main.js', 'main.js.map']);
+    expect(fs.readFileSync(path.join(dir, 'dist/main.js.map'), 'utf8')).toBe(own);
     const report = readReport(path.join(dir, 'br.json'));
     expect(report.analyzed.build).toEqual({ tool, excluded: [] });
     // Inlined dependency code maps to its call site; the equivalence test below covers attribution.
     expect(report.findings.some((f) => f.feature === 'javascript.builtins.Array.findLast' && f.origin.type !== 'unknown')).toBe(true);
   });
 
-  it('does not change the emitted code', async () => {
+  it('never turns source maps on, and does not change the emitted code', async () => {
     const dir = copyFixture();
     await compile(tool, dir, false);
     const plain = fs.readFileSync(path.join(dir, 'dist/main.js'), 'utf8');
     await compile(tool, dir, { summary: false });
     expect(fs.readFileSync(path.join(dir, 'dist/main.js'), 'utf8')).toBe(plain);
+    expect(listFiles(path.join(dir, 'dist'))).toEqual(['main.js']);
   });
 
   it('gives the same report as analyze --kind output on the same build (FR-003, SC-002)', async () => {
+    for (const devtool of [false, 'hidden-source-map']) {
+      const dir = copyFixture();
+      await compile(tool, dir, { summary: false, report: { json: 'br.json' } }, { devtool });
+      expect(withoutBuild(readReport(path.join(dir, 'br.json')))).toEqual(cliReport(dir, 'dist'));
+    }
+  });
+
+  it("reads the build's maps under real content hashes", async () => {
     const dir = copyFixture();
-    await compile(tool, dir, { summary: false, report: { json: 'br.json' } });
-    const fromPlugin = readReport(path.join(dir, 'br.json'));
-    await compile(tool, dir, false, { devtool: 'hidden-source-map' });
-    expect(withoutBuild(fromPlugin)).toEqual(cliReport(dir, 'dist'));
+    const output = { path: path.join(dir, 'dist'), filename: '[name].[contenthash].js' };
+    const { errors } = await compile(tool, dir, { summary: false, report: { json: 'br.json' } }, { output, devtool: 'hidden-source-map', optimization: { realContentHash: true } });
+    expect(errors).toEqual([]);
+    const report = readReport(path.join(dir, 'br.json'));
+    expect(report.unmapped).toEqual([]);
+    expect(report.findings.find((f) => f.feature === 'javascript.builtins.Array.toSorted')?.location.file).toMatch(/^src\/(list\/sort|main)\.js$/);
   });
 
   it('leaves server (node-target) and development builds alone', async () => {

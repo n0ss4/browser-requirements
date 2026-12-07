@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { isEnabled, resolveOptions, type IntegrationOptions, type Log } from './core.js';
-import { appendWarning, createDevChecker, debugLog, isDevModule, type DevChecker } from './dev.js';
+import { createDevChecker, debugLog, isDevModule, type DevChecker } from './dev.js';
 import { RollupHost, type BundleLike, type ContextLike } from './rollup.js';
 
 const environmentOf = (ctx: ContextLike) => ctx.environment;
@@ -42,6 +42,16 @@ export function browserRequirements(options: IntegrationOptions = {}): Plugin[] 
   // and then runs two plain `vite.build()` calls).
   let appBuilding = false;
   const appBuild = () => appBuilding;
+  // Environments Vite is still to build itself after the buildApp hooks; the run finishes after the last.
+  let waiting: Set<string> | undefined;
+  const finishApp = async (ctx: ContextLike) => {
+    try {
+      await host.finish(ctx);
+    } finally {
+      appBuilding = false;
+      waiting = undefined;
+    }
+  };
   const host = new RollupHost(options, {
     root: () => (options.root ? path.resolve(options.root) : packageRoot(config?.root ?? process.cwd())),
     log: () => log,
@@ -56,35 +66,29 @@ export function browserRequirements(options: IntegrationOptions = {}): Plugin[] 
     apply: 'build',
     // One instance for every environment of an app build, so the run sees them all.
     sharedDuringBuild: true,
-    // Maps from the start of the build when it has none: transform plugins (Vue, Svelte) only emit theirs
-    // when `build.sourcemap` is on, and without them code from components maps nowhere (research R4).
-    config(user) {
-      if (!host.enabled || user.build?.sourcemap) return null;
-      host.forcedHidden = true;
-      return { build: { sourcemap: 'hidden' } };
-    },
     configResolved(resolved) {
       config = resolved;
     },
-    outputOptions: (output) => host.outputOptions(output),
     async generateBundle(output, bundle) {
       await host.generateBundle(this as unknown as ContextLike, output, bundle as unknown as BundleLike);
     },
     buildApp: {
       order: 'post',
       async handler(builder) {
-        // Vite builds the environments after every buildApp hook when none built them; do the same here,
-        // so the run sees every environment before it is analysed.
+        // When no buildApp hook built the environments, Vite builds them all afterwards: never built here
+        // (the build is the project's); the run waits for the last of them instead.
         const environments = Object.values(builder.environments);
-        if (host.enabled && environments.every((environment) => !environment.isBuilt)) {
-          for (const environment of environments) await builder.build(environment);
+        if (host.enabled && environments.length > 0 && environments.every((environment) => !environment.isBuilt)) {
+          waiting = new Set(environments.map((environment) => environment.name));
+          return;
         }
-        try {
-          await host.finish(this as unknown as ContextLike);
-        } finally {
-          appBuilding = false;
-        }
+        await finishApp(this as unknown as ContextLike);
       },
+    },
+    async closeBundle() {
+      const name = environmentOf(this as unknown as ContextLike)?.name;
+      if (!waiting || name === undefined || !waiting.delete(name) || waiting.size > 0) return;
+      await finishApp(this as unknown as ContextLike);
     },
   };
   const app: Plugin = {
@@ -103,8 +107,9 @@ export function browserRequirements(options: IntegrationOptions = {}): Plugin[] 
 }
 
 /**
- * Development warnings on the dev server (FR-017 – FR-019, research R10): each project module is checked as
- * Vite loads it, before any other transform, so the code is the original source and needs no map.
+ * Development warnings on the dev server (FR-017 – FR-019, research R10): each project module is read as
+ * Vite loads it, before any other transform, so the code is the original source and needs no map. Observed
+ * only: the module is never changed; warnings go to the terminal.
  */
 function devPlugin(options: IntegrationOptions): Plugin {
   let checker: DevChecker | undefined;
@@ -124,12 +129,8 @@ function devPlugin(options: IntegrationOptions): Plugin {
       if (checker) config?.logger.info(checker.startupMessage());
     },
     transform(code, id) {
-      if (!checker || !isDevModule(id)) return null;
-      const warnings = checker.check(id, code);
-      if (warnings.length === 0) return null;
-      for (const warning of warnings) config?.logger.warn(warning);
-      // Only appended: every original line stays where it was, so the existing mappings hold.
-      return { code: appendWarning(code, warnings.join('\n')), map: null };
+      if (checker && isDevModule(id)) for (const warning of checker.check(id, code)) config?.logger.warn(warning);
+      return null;
     },
   };
 }

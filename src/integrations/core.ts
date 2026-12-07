@@ -124,8 +124,6 @@ export function resolveOptions(options: IntegrationOptions = {}, root: string): 
 export class BuildRun {
   readonly units: OutputUnit[] = [];
   readonly excluded: ExcludedOutput[] = [];
-  /** Absolute paths of map files the integration caused on disk, removed after the analysis (research R4). */
-  readonly addedMaps: string[] = [];
   environment?: string;
   private readonly includeRes: RegExp[];
   private readonly excludeRes: RegExp[];
@@ -205,6 +203,8 @@ export async function finishRun(run: BuildRun, log: Log = consoleLog): Promise<R
     const report = await analyzeOutput(analysisOptions(run, browsers ? { browsers } : {}));
     const gate = applyGate(report, targets, options.check);
     printSummary(report, options, log, gate.warnings, targets);
+    // The one-line summary already says `⚠ N files without a source map`.
+    if (options.summary === 'full' && report.unmapped.length > 0 && run.tool !== 'next') log.info(unmappedHint(report.unmapped.length));
     writeReportFiles(report, run);
     const error = gate.message ?? (await handleManifest(run, log));
     return { report, warnings: gate.warnings, ...(error ? { error } : {}) };
@@ -235,14 +235,37 @@ export interface GateResult {
   warnings: string[];
 }
 
+const TARGET_SOURCES: Record<TargetSet['source'], string> = {
+  argument: 'from the check option',
+  config: 'from the targets option or browser-requirements.config.json',
+  'browserslist-config': 'from the project browserslist config',
+  default: 'no targets declared',
+};
+
+/** Where an integration's targets came from, in its own terms (the CLI says `--targets`). */
+export const targetSourceLabel = (targets: TargetSet) => TARGET_SOURCES[targets.source];
+
 /** The target gate (FR-011): fails with `check`'s explanation when on, warns when off. Pure. */
 export function applyGate(report: Report, targets: TargetSet | undefined, check: boolean | string): GateResult {
   if (!targets) return { failed: false, warnings: [] };
   const result = checkTargets(report, targets);
   const warnings = targetWarnings(result);
   if (result.met || check === false) return { failed: false, warnings };
-  return { failed: true, message: trimEnd(targetCheckToText(targets, result)), warnings };
+  const text = trimEnd(targetCheckToText(targets, result, { sourceLabel: targetSourceLabel(targets) }));
+  return { failed: true, message: report.unmapped.length > 0 ? `${text}\n${unmappedGateNote(report.unmapped.length)}` : text, warnings };
 }
+
+/** Under a failed check without maps: the locations are the build's, and how to find the code. */
+export const unmappedGateNote = (files: number) =>
+  `Locations are in the build output: ${files} file${files === 1 ? ' has' : 's have'} no source map, and inline suppressions in ` +
+  'them do not apply. To find the code, run `browser-requirements analyze src`, or turn on hidden source maps in this build ' +
+  '(and keep the .map files out of what you deploy).';
+
+/** What is lost without maps. The integration never turns maps on: the build's configuration is the project's. */
+export const unmappedHint = (files: number) =>
+  `${PREFIX}: ${files} output file${files === 1 ? ' has' : 's have'} no source map. The minimums are right (bundled polyfills ` +
+  'such as core-js are recognised from the build), but findings show build locations with origin unknown, and inline ' +
+  'suppressions do not apply. If your build tool emits source maps, they are used; keep the .map files out of what you deploy.';
 
 function printSummary(report: Report, options: ResolvedOptions, log: Log, warnings: readonly string[], targets: TargetSet | undefined): void {
   if (options.summary === false) return;
@@ -250,7 +273,7 @@ function printSummary(report: Report, options: ResolvedOptions, log: Log, warnin
     log.info(trimEnd(formatReport(report, 'summary', { warnings })));
     return;
   }
-  const check = targets ? `\n\n${targetCheckToText(targets, checkTargets(report, targets))}` : '';
+  const check = targets ? `\n\n${targetCheckToText(targets, checkTargets(report, targets), { sourceLabel: targetSourceLabel(targets) })}` : '';
   log.info(trimEnd(formatReport(report, 'text') + check));
 }
 

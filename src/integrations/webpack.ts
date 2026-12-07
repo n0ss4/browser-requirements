@@ -1,8 +1,7 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { BuildRun, consoleLog, finishRun, isEnabled, relativeOutput, resolveOptions, type IntegrationOptions, type Log, type ResolvedOptions } from './core.js';
-import { appendWarning, createDevChecker, debugLog } from './dev.js';
-import { devHandlers } from './webpack-loader.js';
+import { createDevChecker, debugLog, isDevModule } from './dev.js';
 
 /*
  * The webpack-API host (webpack 5, Rspack 2). Types are structural: neither bundler is imported, the
@@ -18,20 +17,24 @@ interface Asset {
 }
 interface CompilationLike {
   outputOptions: { path?: string };
+  chunks?: Iterable<{ files: Iterable<string> }>;
+  chunkGraph?: { getChunkModulesIterable(chunk: { files: Iterable<string> }): Iterable<object> };
   errors: unknown[];
   getAssets(): readonly Asset[];
   getAsset(name: string): Asset | undefined;
   deleteAsset(name: string): void;
-  hooks: { processAssets: { tapPromise(options: { name: string; stage: number }, fn: () => Promise<void>): void } };
+  hooks: {
+    processAssets: { tapPromise(options: { name: string; stage: number }, fn: () => Promise<void>): void };
+    finishModules: { tap(name: string, fn: (modules: Iterable<object>) => void): void };
+  };
 }
 interface BundlerApi {
-  SourceMapDevToolPlugin: new (options: { filename: string; append: false }) => { apply(compiler: CompilerLike): void };
   Compilation: { PROCESS_ASSETS_STAGE_ANALYSE: number };
   WebpackError?: new (message: string) => Error;
 }
 export interface CompilerLike {
   context: string;
-  options: { mode?: string; devtool?: unknown; target?: unknown; module: { rules: unknown[] } };
+  options: { mode?: string; target?: unknown };
   webpack?: BundlerApi;
   rspack?: BundlerApi;
   hooks: { thisCompilation: { tap(name: string, fn: (compilation: CompilationLike) => void): void } };
@@ -39,9 +42,6 @@ export interface CompilerLike {
 }
 
 const NAME = 'browser-requirements';
-// The loader next to this module: `.js` when built, `.ts` when run from source.
-const here = fileURLToPath(import.meta.url);
-const LOADER = path.join(path.dirname(here), `webpack-loader${path.extname(here)}`);
 const JS = /\.[cm]?js$/;
 const NODE_TARGET = /^(node|async-node|electron-main|electron-preload)/;
 
@@ -55,6 +55,23 @@ const text = (source: Source) => {
   const value = source.source();
   return typeof value === 'string' ? value : value.toString('utf8');
 };
+
+/** The files of the modules each emitted file contains, from the chunk graph (read only). */
+function modulesByFile(compilation: CompilationLike): Map<string, string[]> {
+  const byFile = new Map<string, string[]>();
+  if (!compilation.chunks || !compilation.chunkGraph) return byFile;
+  // Normal modules have the file they were read from; concatenated ones (scope hoisting) hold the modules
+  // they were made from; runtime and external modules have neither.
+  const resources = (module: object): string[] => {
+    const { resource, modules } = module as { resource?: unknown; modules?: Iterable<object> };
+    return modules ? [...modules].flatMap(resources) : typeof resource === 'string' ? [resource] : [];
+  };
+  for (const chunk of compilation.chunks) {
+    const files = [...compilation.chunkGraph.getChunkModulesIterable(chunk)].flatMap(resources);
+    for (const name of chunk.files) byFile.set(name, [...(byFile.get(name) ?? []), ...files]);
+  }
+  return byFile;
+}
 
 export class BrowserRequirementsPlugin {
   constructor(
@@ -76,15 +93,13 @@ export class BrowserRequirementsPlugin {
     }
     const server = isServerTarget(compiler.options.target);
     if (server) return;
-    // Hidden maps when the build has none, removed after the analysis (research R4).
-    const forced = !compiler.options.devtool;
-    if (forced) new api.SourceMapDevToolPlugin({ filename: '[file].map', append: false }).apply(compiler);
-
+    // Source maps are the build's own (`devtool`): never turned on here.
     compiler.hooks.thisCompilation.tap(NAME, (compilation) => {
       compilation.hooks.processAssets.tapPromise({ name: NAME, stage: api.Compilation.PROCESS_ASSETS_STAGE_ANALYSE }, async () => {
         const run = new BuildRun(tool, root, options);
         const outDir = compilation.outputOptions.path ?? path.join(compiler.context, 'dist');
         const assets = compilation.getAssets();
+        const modules = modulesByFile(compilation);
         for (const asset of assets) {
           if (!JS.test(asset.name)) continue;
           const absolute = path.resolve(outDir, asset.name);
@@ -92,9 +107,9 @@ export class BrowserRequirementsPlugin {
           const mapAsset = compilation.getAsset(`${asset.name}.map`);
           // Inline maps are read from the code; external ones from the compilation, since nothing is written yet.
           const map = mapAsset ? text(mapAsset.source) : code.includes('sourceMappingURL=data:') ? undefined : null;
-          run.addUnit({ file: relativeOutput(root, absolute), code, ...(map === undefined ? {} : { map }), mapDir: path.dirname(absolute) });
+          const bundled = modules.get(asset.name);
+          run.addUnit({ file: relativeOutput(root, absolute), code, ...(map === undefined ? {} : { map }), mapDir: path.dirname(absolute), ...(bundled ? { modules: bundled } : {}) });
         }
-        if (forced) for (const asset of assets) if (asset.name.endsWith('.map')) compilation.deleteAsset(asset.name);
         if (run.units.length === 0) return;
         const outcome = await finishRun(run, this.log ?? consoleLog);
         if (outcome.error) compilation.errors.push(api.WebpackError ? new api.WebpackError(outcome.error) : new Error(outcome.error));
@@ -103,8 +118,10 @@ export class BrowserRequirementsPlugin {
   }
 
   /**
-   * Development warnings (research R10): a pre-loader checks each project module's original source; the
-   * terminal gets the infrastructure logger, never `compilation.warnings`, which the dev-server overlay shows.
+   * Development warnings (research R10), observed only: nothing is added to the build (no loader, no rule)
+   * and no module changes. After each compilation, the project's modules whose file changed are read from
+   * disk, so the code is the original source. Warnings go to the terminal through the infrastructure logger,
+   * never `compilation.warnings`, which the dev-server overlay shows.
    */
   private applyDev(compiler: CompilerLike, root: string, options: ResolvedOptions): void {
     const infra = compiler.getInfrastructureLogger?.(NAME);
@@ -113,13 +130,27 @@ export class BrowserRequirementsPlugin {
     const log: Log = this.log ?? (infra ? { info: (m) => infra.info(bare(m)), warn: (m) => infra.warn(bare(m)) } : consoleLog);
     const checker = createDevChecker({ root, options, debug: debugLog((m) => (infra ? infra.debug(m) : log.info(m))) });
     log.info(checker.startupMessage());
-    devHandlers().set(compiler, (file, code) => {
-      const warnings = checker.check(file, code);
-      if (warnings.length === 0) return null;
-      for (const warning of warnings) log.warn(warning);
-      return appendWarning(code, warnings.join('\n'));
+    const seen = new Map<string, string>();
+    compiler.hooks.thisCompilation.tap(NAME, (compilation) => {
+      compilation.hooks.finishModules.tap(NAME, (modules) => {
+        for (const module of modules) {
+          // Normal modules have the file they were read from; others (runtime, externals) have none.
+          const file = (module as { resource?: unknown }).resource;
+          if (typeof file !== 'string') continue;
+          const resource = file.split('?')[0]!;
+          if (!isDevModule(resource) || resource.includes(`${path.sep}node_modules${path.sep}`)) continue;
+          let code: string;
+          try {
+            code = fs.readFileSync(resource, 'utf8');
+          } catch {
+            continue;
+          }
+          if (seen.get(resource) === code) continue;
+          seen.set(resource, code);
+          for (const warning of checker.check(resource, code)) log.warn(warning);
+        }
+      });
     });
-    compiler.options.module.rules.unshift({ test: /\.[cm]?[jt]sx?$/, exclude: /node_modules/, enforce: 'pre', loader: LOADER });
   }
 }
 

@@ -6,10 +6,10 @@ import browserRequirements from '../../../src/integrations/rollup.js';
 import type { IntegrationOptions } from '../../../src/integrations/core.js';
 import { captureLogs, copyFixture, type Captured } from './helpers.js';
 
-async function build(dir: string, plugin: ReturnType<typeof browserRequirements>, input = 'src/main.js') {
+async function build(dir: string, plugin: ReturnType<typeof browserRequirements>, input = 'src/main.js', sourcemap: false | 'hidden' = false) {
   const bundle = await rolldown({ input: path.join(dir, input), cwd: dir, plugins: [plugin], logLevel: 'silent' });
   try {
-    await bundle.write({ dir: path.join(dir, 'dist'), format: 'es' });
+    await bundle.write({ dir: path.join(dir, 'dist'), format: 'es', sourcemap });
   } finally {
     await bundle.close();
   }
@@ -28,11 +28,13 @@ describe('integration lifecycle (spec edge cases)', () => {
     expect(logs.text()).not.toContain('Minimum browser requirements');
   });
 
-  it('does not touch source-map options when disabled', () => {
+  it("has no hook that can change the build's options", () => {
     const dir = copyFixture();
-    const p = plugin(dir, { enabled: false });
-    const hook = p.outputOptions as (o: object) => object | null;
-    expect(hook.call({}, { dir: 'dist' })).toBeNull();
+    for (const options of [{}, { enabled: false }] as IntegrationOptions[]) {
+      const hooks = plugin(dir, options) as unknown as Record<string, unknown>;
+      expect(hooks.options).toBeUndefined();
+      expect(hooks.outputOptions).toBeUndefined();
+    }
   });
 
   it('prints a fresh summary for every build of the same plugin instance (rebuilds)', async () => {
@@ -49,7 +51,8 @@ describe('integration lifecycle (spec edge cases)', () => {
     const dir = copyFixture();
     fs.appendFileSync(path.join(dir, 'src/list/sort.js'), '// browser-requirements-ignore\nexport const n = 1;\n');
     logs = captureLogs();
-    await expect(build(dir, plugin(dir))).resolves.toBeUndefined();
+    // Inline suppressions are read from the original sources in the build's map.
+    await expect(build(dir, plugin(dir), 'src/main.js', 'hidden')).resolves.toBeUndefined();
     logs.restore();
     expect(logs.text()).toContain('browser requirements: analysis failed:');
     expect(logs.text()).toContain('a suppression needs a reason');

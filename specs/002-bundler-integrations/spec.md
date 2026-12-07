@@ -30,7 +30,7 @@ they run and how the result is shown.
 ### Session 2026-12-06
 
 - Q: Next.js builds with its own bundler by default, which does not accept webpack or Vite plugins. How is Next.js covered? → A: A Next.js-specific adapter that analyses the client output (`.next/static`) right after `next build` and prints the same summary (FR-016).
-- Q: Where do development warnings appear? → A: In the development server's terminal and in the browser console; never in the on-page error overlay (FR-019).
+- Q: Where do development warnings appear? → A: In the development server's terminal and in the browser console; never in the on-page error overlay (FR-019). **Superseded 2026-12-07**: terminal only, since putting them in the browser console means changing the served code (see the policy below).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -188,8 +188,15 @@ add a `toSorted` call to a loaded module and confirm one warning names `toSorted
 - **FR-001**: The project MUST provide integrations that run the existing build-output analysis at the
   end of a production build for Vite, Rollup, webpack, Rspack and esbuild.
 - **FR-002**: The integrations MUST analyse the code the build emits, after all transforms, using the
-  build's own source maps when it produces them, and MUST map locations to original sources even when
-  the build is configured not to emit source maps, without adding map files to the build output.
+  build's own source maps when it produces them. When the build emits none, they MUST analyse without
+  maps (build locations, origin `unknown`) and say what is lost; they MUST NOT turn maps on.
+  *(Changed 2026-12-07: it first required original locations without the build's maps, which meant
+  generating maps inside the build.)*
+- **FR-002a** (policy, 2026-12-07): The integrations MUST NOT change the build tool's configuration, its
+  output or the code it serves, nor drive the build. Their options MUST only change browser-requirements'
+  own behaviour (browsers, targets, reports, gate, manifest). Anything the analysis can use from the build
+  (source maps, esbuild's `metafile`) is the project's to turn on; without it the integration analyses what
+  it can and says what is missing.
 - **FR-003**: Results MUST be identical to `analyze --kind output` on the same emitted code and maps
   with the same configuration: same minimums, limiting features, locations, origins, confidence,
   guarded, polyfilled and suppressed findings, and dataset versions.
@@ -243,8 +250,8 @@ add a `toSorted` call to a loaded module and confirm one warning names `toSorted
   polyfilled, suppressed and within-target features MUST NOT be warned about; probable findings MUST
   be labeled as probable.
 - **FR-019**: Development warnings MUST NOT block module loading or page rendering, and MUST NOT fail
-  the development server. Warnings MUST appear in the development server's terminal and in the
-  browser console; they MUST NOT use the build tool's on-page error overlay.
+  the development server. Warnings MUST appear in the development server's terminal; they MUST NOT
+  use the build tool's on-page error overlay and MUST NOT change the served code (FR-002a).
 
 **General**
 

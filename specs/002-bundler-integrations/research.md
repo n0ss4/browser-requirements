@@ -47,33 +47,36 @@ before the rest is built on them.
 
 ## R4. Source maps the build does not emit (FR-002)
 
-- **Rollup / Vite / Rolldown** (**spike**): in `outputOptions`, when `sourcemap` is off, set it to
-  `'hidden'` and remember that we did. In `generateBundle`, read `chunk.code` and `chunk.map` for each
-  chunk, then `delete bundle[name + '.map']` for the map assets we caused. `'hidden'` adds no
-  `sourceMappingURL` comment, so emitted code is unchanged. Must be confirmed for Rolldown (Vite 8), which
-  emits map assets the same way as Rollup ≥ 3 according to its docs.
-- **webpack / Rspack**: when `devtool` is off, apply `SourceMapDevToolPlugin({ filename: '[file].map',
-  append: false })` from `compiler.webpack`/`compiler.rspack`. In `processAssets` at
-  `PROCESS_ASSETS_STAGE_ANALYSE` (after dev tooling, before reporting), read each JS asset and its map,
-  analyse, then delete the map assets we added.
-- **esbuild**: when `sourcemap` is off, set `initialOptions.sourcemap = 'external'` (no comment). With
-  `write: false`, read `result.outputFiles` and remove the map entries we caused; with `write: true`, set
-  `metafile: true`, read outputs and maps from disk in `onEnd`, and delete the map files we caused after
-  the analysis.
-- **Rationale**: maps are the only way to report original locations and attribute dependencies (constitution
-  II). Generating them costs build time, which SC-003 budgets for.
-- **Alternatives considered**: analysing without maps when the build has none (every finding would have
-  origin `unknown`, which defeats US1 scenario 2); forcing visible maps (would deploy files the team
-  decided not to ship).
+- **Decision (2026-12-07, replaces the first one)**: the integrations never turn maps on. The build's own
+  maps are used as they are (Rollup/Rolldown/Vite `chunk.map`, webpack/Rspack map assets, esbuild map files
+  or `outputFiles`); without them the analysis runs on the emitted code alone: right minimums, build
+  locations, origin `unknown`, files listed in `unmapped`, and the full summary says what is lost and that
+  `.map` files should stay out of the deploy if the project turns them on.
+- **Rationale**: policy FR-002a, set by the project owner: browser-requirements is an analyser; the build's
+  configuration, output and served code are the project's. Generating maps inside the build also risked
+  publishing them (other plugins and the output folder could see them).
+- **What was tried before**: hidden maps forced in `outputOptions` / `SourceMapDevToolPlugin` / esbuild's
+  `sourcemap`, then removed before the output was written; then the same behind an opt-in
+  `generateSourceMaps` option. The forcing worked (spike T005) but changed the build: Vite needed
+  `build.sourcemap` changed for Vue's plugin, which made React Router warn about maps it would never ship.
+  Both versions are gone.
+- **Source paths rewritten for the deploy folder** (Nuxt's `sourcemapPathTransform` writes paths for
+  `.output/public` while the map is analysed in `.nuxt/dist/client`): the host used to wrap the build's
+  transform to learn the real paths; it now leaves it alone, and the engine (`normalizeSource`) looks for a
+  relative source that does not exist from the map's folder upwards, without its leading `../`, as it does
+  for Turbopack. Read-only, and the CLI gets the same result.
 
-- **Spike outcome (T005, 2026-12-06)**: confirmed on Rollup 4.70, Rolldown 1.3, Vite 8.4, webpack 5.113,
-  Rspack 2.3 and esbuild 0.28 with the fixture app and maps off: every chunk had a map, no map file or asset
-  was left in the output, and emitted code was byte-identical to a build without the integration. (Rolldown
-  first looked different only because its module-path comments name the build directory, which differed
-  between the two spike runs; in the same directory the code is identical.) Map `sources` are relative to the
-  real path of the output directory (Rollup/Rolldown), `webpack:///…` relative to `context` (webpack/Rspack)
-  or relative to the map (esbuild, Vite); all go through `decode()` unchanged. Roots must be compared as real
-  paths: on macOS `os.tmpdir()` is behind the `/var` → `/private/var` symlink, so tests realpath their temp dirs.
+- **Bundled polyfills without maps (2026-12-07)**: without maps, core-js and the other known polyfill
+  packages were not recognised, so `check` could fail in CI for features they cover. Every host reports
+  which modules each output contains, read only: Rollup/Rolldown/Vite `chunk.modules` (rendered length > 0)
+  or `chunk.moduleIds`, webpack/Rspack `chunkGraph.getChunkModulesIterable(chunk)` (concatenated modules
+  expanded), esbuild `metafile.outputs[…].inputs` (bytes in output > 0; needs the project's `metafile`).
+  The engine takes them as `OutputUnit.modules`, only for files without a map, and recognises polyfill
+  packages and bundled dependencies from them exactly as from a map's sources. Verified on all six hosts
+  with a core-js module that no install pattern matches. Not available to the CLI or the Next.js adapter.
+- **`ignore` over original sources (2026-12-07)**: in build analysis `ignore` matched only output paths, so
+  `src/legacy/**` had no effect. It now also drops findings and polyfills whose mapped source matches
+  (and modules, without maps), in the CLI and the plugins alike.
 
 ## R5. Which outputs are browser-facing (FR-015)
 
@@ -90,9 +93,9 @@ before the rest is built on them.
   in `generateBundle`: `client:client` for the default build, `ssr:server` for `build.ssr`. Confirmed.
   In an app build (`builder: {}`), Vite 8's default `builder.buildApp` does nothing and the environments
   are built *after* every plugin `buildApp` hook, so an `order: 'post'` hook runs before any output exists.
-  The Vite plugin therefore does what Vite would do next (builds every environment when none is built yet)
-  and then analyses; when a framework's `builder.buildApp` builds them, they are already built and nothing
-  changes.
+  The Vite plugin first built the environments itself; under FR-002a it no longer drives the build: when
+  none is built at its `buildApp` hook, it waits for Vite to build them and analyses after the last one's
+  `closeBundle`; when a framework's `builder.buildApp` built them, it analyses at once.
 
 - **Framework fixtures outcome (T039–T046)**: all six fixtures report Safari 16 limited by the app's
   `toSorted`, with none of their server-only code. What they revealed, and what changed:
@@ -102,11 +105,9 @@ before the rest is built on them.
     so Nuxt reports list no `server-output` exclusions. Nuxt lowers Vite's log level to `warn`; the summary
     then goes straight to stdout (never when `silent`). Nuxt points Vite's `root` at `app/`: report files and
     locations are relative to the closest `package.json` above Vite's root. Its client build sets
-    `build.sourcemap: false` and writes map sources for `.output/public` through `sourcemapPathTransform`:
-    the Vite plugin now turns on `build.sourcemap: 'hidden'` in its `config` hook (transform plugins such as
-    Vue's only emit maps then; the maps are still removed), and the host wraps any
-    `sourcemapPathTransform` to recover each source's real path, keyed by map directory (Rolldown names the
-    map before the chunk hash is final).
+    `build.sourcemap: false` and writes map sources for `.output/public` through `sourcemapPathTransform`.
+    With the project's own maps (`sourcemap: { client: 'hidden' }`), those paths are resolved by the engine
+    (R4); without them, findings show build locations.
   - **SvelteKit 3** takes its config through `sveltekit({...})`; `svelte.config.js` is an error. Its adapters
     fail on Node 25 in 3.5 (`styleText('grey')`), so the fixture builds without one.
   - **Next.js 16.5** (Turbopack): sources are `turbopack:///[project]/…`, relative to Turbopack's root, so
@@ -176,14 +177,18 @@ before the rest is built on them.
 - **Decision**: analyse each project module (never `node_modules`) as **source** when the dev server loads
   it, compare its counting findings with the resolved targets, and warn once per feature per session (a
   `Set` of feature ids on the plugin instance).
-  - Vite: a `transform` hook with `enforce: 'pre'` and `apply: 'serve'`, so the code is the original source
-    (the parser handles TS/JSX) and locations need no map.
-  - webpack / Rspack (dev server or `watch` in `development` mode): a pre-loader added to `module.rules`,
-    doing the same on the resource's original source.
+  - Vite: a `transform` hook with `enforce: 'pre'` and `apply: 'serve'` that reads the code and always
+    returns `null` (the module is never changed), so the code is the original source (the parser handles
+    TS/JSX) and locations need no map.
+  - webpack / Rspack (dev server or `watch` in `development` mode): `compilation.hooks.finishModules`;
+    each project module whose file changed since the last check is read from disk (its original source).
+    Nothing is added to the build (no loader, no rule).
   - esbuild: no development warnings (no HMR client or dev-server lifecycle to attach to); documented.
-  - Terminal: the host logger. Browser: append one `console.warn(...)` statement at the **end** of the first
-    module that triggers each warning (appending keeps existing source-map lines valid). Never pushed to
-    the bundler's warnings, because webpack-dev-server shows warnings in its overlay by default (FR-019).
+  - Terminal only: the host logger. Never pushed to the bundler's warnings, because webpack-dev-server
+    shows warnings in its overlay by default (FR-019).
+  - **Changed 2026-12-07** (FR-002a): the first version also put each warning in the browser console, by
+    appending one `console.warn(...)` to the served module, and used a pre-loader added to `module.rules`
+    for webpack and Rspack. Both changed the build and were removed.
 - **Rationale**: source analysis of the module is the same code path as `analyze` in source mode, so a
   warning means the same as a CLI finding. Development output is not the shipped output, so warnings say
   "development hint" once at startup (spec assumption).
@@ -214,7 +219,23 @@ before the rest is built on them.
   - Frameworks (separate CI job, not in `pnpm test`): `tests/frameworks/<name>/` minimal apps with their
     own `package.json`, built in CI for Next.js, Nuxt, SvelteKit, Astro, Angular and React Router. Each
     has `toSorted` in client code and a newer feature only in server code (SC-004).
-  - Dev warnings: start the Vite dev server and webpack-dev-server programmatically, request a module, assert
-    one terminal warning and the appended `console.warn`, request again, assert no second warning.
+  - Dev warnings: start the Vite dev server and webpack/Rspack in watch mode programmatically, load a module,
+    assert one terminal warning and an unchanged module, load again, assert no second warning.
   - Performance: extend `scripts/bench.ts` to time a fixture build with and without the integration (SC-003).
 - **Rationale**: constitution VI; framework installs are too heavy for every `pnpm test` run.
+- **Benchmark outcome (SC-003, 2026-12-07, re-run after the read-only change)**: `pnpm bench --integrations` on an Apple Silicon laptop,
+  Node 25.8, medians of 5 production builds per side. The large app is generated by the script: 400
+  modules, a ~4.9 MB build, ~166,000 findings (much denser than real code).
+
+  | App | Host | Without | With | Added | Allowed |
+  | --- | --- | --- | --- | --- | --- |
+  | fixture | Vite 8 | 0.004 s | 0.005 s | < 0.01 s | 3 s |
+  | fixture | webpack 5 | 0.07 s | 0.06 s | < 0.01 s | 3 s |
+  | large | Vite 8 | 0.23 s | 2.41 s | 2.19 s | 3 s |
+  | large | webpack 5 | 9.26 s | 11.30 s | 2.04 s | 3 s |
+
+  SC-003 holds, with little margin on the large app: the cost is the analysis itself (~2 s for 5 MB,
+  the same as `analyze --kind output` on the files), so it grows with output size; a ~9 MB build of the
+  same app adds ~4 s. The first run also found a stack overflow (`push(...findings)` on a file with
+  more than ~120,000 findings) in the shared engine, fixed with a regression test in
+  tests/integration/analyze-output.test.ts.

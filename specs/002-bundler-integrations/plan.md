@@ -9,12 +9,11 @@
 Run the existing build-output analysis inside the build. A refactor splits `analyze()` so the same
 per-file pipeline accepts in-memory chunks and maps (`analyzeOutput()`); three thin hosts feed it: a
 Rollup-API plugin (Rollup, Vite 8, Rolldown), a webpack-API plugin (webpack, Rspack) and an esbuild plugin.
-They generate hidden source maps when the build has none and remove them afterwards, analyse only
+They only read the build (FR-002a): they use the build's own source maps when it has them, analyse only
 browser-facing outputs, print the report or a new one-line summary, write report files, apply the target
 gate and write or check library manifests. Next.js (Turbopack) is reached through its stable build adapter
 API; Angular through a documented post-build CLI step with the new `--format summary`. Development warnings
-analyse each loaded project module as source, once per feature per session, in the terminal and the
-browser console. Details: [research.md](research.md).
+analyse each loaded project module as source, once per feature per session, in the terminal only. Details: [research.md](research.md).
 
 ## Technical Context
 
@@ -93,7 +92,6 @@ src/
 │   ├── rollup.ts          # Rollup-API host (exported as /rollup and wrapped by /vite)
 │   ├── vite.ts            # Vite specifics: environments, logger, dev transform
 │   ├── webpack.ts         # webpack-API host (exported as /webpack and /rspack)
-│   ├── webpack-loader.ts  # dev pre-loader
 │   ├── esbuild.ts
 │   └── next.ts            # Next.js build adapter
 ├── output/summary.ts      # NEW: one-line summary

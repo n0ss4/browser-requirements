@@ -8,16 +8,10 @@ import { byId } from '../data/features.js';
 import { computeMinimums } from '../model/minimums.js';
 import { checkTargets, targetBrowsers } from '../model/targets.js';
 import type { FeatureId, Finding, Polyfill, Report, Support, TargetSet, Version } from '../model/types.js';
-import { resolveRunTargets, type ResolvedOptions } from './core.js';
+import { resolveRunTargets, targetSourceLabel, type ResolvedOptions } from './core.js';
 
 const PREFIX = '[browser-requirements]';
 
-const TARGET_SOURCES: Record<TargetSet['source'], string> = {
-  argument: 'from the check option',
-  config: 'from the configured targets',
-  'browserslist-config': 'from the project browserslist config',
-  default: 'no targets declared',
-};
 
 /** A target a feature needs a later version of (data-model DevWarning `broken`). */
 interface Broken {
@@ -124,7 +118,7 @@ export function createDevChecker({ root, options, debug = () => {} }: DevChecker
     },
     startupMessage: () =>
       targets
-        ? `${PREFIX} development hints against ${targets.query} (${TARGET_SOURCES[targets.source]}); production builds are authoritative.`
+        ? `${PREFIX} development hints against ${targets.query} (${targetSourceLabel(targets)}); production builds are authoritative.`
         : `${PREFIX} no targets declared: development hints are off. Set \`targets\`, \`check\` or a browserslist config.`,
   };
 }
@@ -140,10 +134,3 @@ export function debugLog(write: (message: string) => void): (message: string) =>
   return enabled ? write : () => {};
 }
 
-/**
- * Appends one `console.warn` statement on a new last line, so every earlier line, and so every source-map
- * line, stays where it was (research R10).
- */
-export function appendWarning(code: string, message: string): string {
-  return `${code}${code.endsWith('\n') ? '' : '\n'}console.warn(${JSON.stringify(message)});\n`;
-}

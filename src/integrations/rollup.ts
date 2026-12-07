@@ -14,7 +14,14 @@ export interface OutputLike {
 }
 
 type PathTransform = (relativeSourcePath: string, sourcemapPath: string) => string;
-export type BundleLike = Record<string, { type: 'chunk'; code: string; map?: unknown } | { type: 'asset' }>;
+type ChunkLike = { type: 'chunk'; code: string; map?: unknown; moduleIds?: readonly string[]; modules?: Record<string, { renderedLength?: number }> };
+export type BundleLike = Record<string, ChunkLike | { type: 'asset' }>;
+
+/** The modules whose code is in the chunk: those with rendered code when the bundler says so, else every id. */
+function chunkModules(chunk: ChunkLike): string[] {
+  if (chunk.modules) return Object.entries(chunk.modules).filter(([, m]) => m.renderedLength !== 0).map(([id]) => id);
+  return [...(chunk.moduleIds ?? [])];
+}
 export interface ContextLike {
   error(message: string): never;
   meta?: { rolldownVersion?: string };
@@ -39,16 +46,6 @@ export interface RollupHostHooks {
 export class RollupHost {
   private resolved?: ResolvedOptions;
   private run?: BuildRun;
-  /** Outputs whose `sourcemap` we turned on (research R4), by output directory. */
-  private readonly forced = new Set<string>();
-  /**
-   * Where each source path written by an output's `sourcemapPathTransform` really is, by map directory and
-   * written path: transforms may write paths for another directory (Nuxt: the final `.output/public`). The
-   * directory, not the map file: Rolldown names the map before the chunk's hash is final, and the real path
-   * depends only on the directory.
-   */
-  private readonly transformed = new Map<string, string>();
-
   constructor(
     private readonly options: IntegrationOptions,
     private readonly hooks: RollupHostHooks,
@@ -58,53 +55,27 @@ export class RollupHost {
     return isEnabled(this.options);
   }
 
+
   private optionsFor(root: string): ResolvedOptions {
     this.resolved ??= resolveOptions(this.options, root);
     return this.resolved;
   }
 
   /**
-   * `'hidden'` maps that the host's own config turned on (Vite: `build.sourcemap`, so that transform plugins
-   * produce maps too); they are removed like the ones `outputOptions` forces.
+   * The chunk's map. A chunk made only of virtual modules (`\0` ids, such as Vite's preload helper) is
+   * bundler code with no source to map to, and Rolldown gives it no map: an empty map treats it like
+   * bundler code inside a mapped file (counted, origin unknown) instead of a file the user could fix.
    */
-  forcedHidden = false;
-
-  /** Generates hidden maps when the build has none; they are removed in `generateBundle`. */
-  outputOptions<T extends OutputLike>(output: T): T | null {
-    if (!this.enabled) return null;
-    let next: T | null = null;
-    if (!output.sourcemap) {
-      this.forced.add(outputKey(output));
-      next = { ...output, sourcemap: 'hidden' };
-    } else if (this.forcedHidden && output.sourcemap === 'hidden') {
-      this.forced.add(outputKey(output));
-    }
-    if (typeof output.sourcemapPathTransform === 'function') {
-      const transform = output.sourcemapPathTransform as PathTransform;
-      const wrapped: PathTransform = (relativeSourcePath, sourcemapPath) => {
-        const written = transform(relativeSourcePath, sourcemapPath);
-        const mapDir = path.dirname(path.resolve(sourcemapPath));
-        this.transformed.set(`${mapDir}\0${written}`, path.resolve(mapDir, relativeSourcePath));
-        return written;
-      };
-      next = { ...(next ?? output), sourcemapPathTransform: wrapped };
-    }
-    return next;
-  }
-
-  /** The chunk's map with the sources a `sourcemapPathTransform` rewrote put back where they are. */
-  private untransformed(map: unknown, absolute: string): object {
-    const sources = (map as { sources?: unknown }).sources;
-    if (this.transformed.size === 0 || !Array.isArray(sources)) return map as object;
-    const mapDir = path.dirname(absolute);
-    return { ...(map as object), sources: sources.map((s) => (typeof s === 'string' ? (this.transformed.get(`${mapDir}\0${s}`) ?? s) : s)) };
+  private mapOf(chunk: { map?: unknown; moduleIds?: readonly string[] }, absolute: string): object | null {
+    if (chunk.map) return chunk.map as object;
+    const ids = chunk.moduleIds ?? [];
+    return ids.length > 0 && ids.every((id) => id.startsWith('\0')) ? { version: 3, sources: [], names: [], mappings: '' } : null;
   }
 
   async generateBundle(ctx: ContextLike, output: OutputLike, bundle: BundleLike): Promise<void> {
     if (!this.enabled) return;
     const root = this.hooks.root();
     const options = this.optionsFor(root);
-    const forced = this.forced.has(outputKey(output));
     this.run ??= new BuildRun(this.hooks.tool(ctx), root, options);
     const env = this.hooks.environment?.(ctx);
     const browserFacing = this.hooks.browserFacing(ctx);
@@ -115,9 +86,8 @@ export class RollupHost {
       const absolute = path.resolve(root, outDir, fileName);
       const file = relativeOutput(root, absolute);
       if (!browserFacing) this.run.exclude(file, 'server-output');
-      else this.run.addUnit({ file, code: item.code, map: item.map ? this.untransformed(item.map, absolute) : null, mapDir: path.dirname(absolute) });
+      else this.run.addUnit({ file, code: item.code, map: this.mapOf(item, absolute), mapDir: path.dirname(absolute), modules: chunkModules(item) });
     }
-    if (forced) for (const name of Object.keys(bundle)) if (name.endsWith('.map')) delete bundle[name];
     if (this.hooks.finishAfterOutput(ctx)) await this.finish(ctx);
   }
 
@@ -131,8 +101,6 @@ export class RollupHost {
   }
 }
 
-const outputKey = (o: OutputLike) => `${o.dir ?? ''}|${o.file ?? ''}`;
-
 /** The Rollup plugin (Rollup 4, Rolldown 1). One report per output (spec 002, contracts/integrations.md). */
 export function browserRequirements(options: IntegrationOptions = {}): Plugin {
   const root = options.root ? path.resolve(options.root) : process.cwd();
@@ -145,7 +113,6 @@ export function browserRequirements(options: IntegrationOptions = {}): Plugin {
   });
   return {
     name: 'browser-requirements',
-    outputOptions: (output) => host.outputOptions(output),
     async generateBundle(output, bundle) {
       await host.generateBundle(this as unknown as ContextLike, output, bundle as unknown as BundleLike);
     },

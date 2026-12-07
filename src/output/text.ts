@@ -9,6 +9,8 @@ import { styler } from './style.js';
 export interface TextOptions {
   details?: boolean;
   color?: boolean;
+  /** Target check only: where the targets came from, in the caller's terms. Default: the CLI's (`from --targets`). */
+  sourceLabel?: string;
 }
 
 const PLAIN_TABLE = {
@@ -199,7 +201,7 @@ export function targetCheckToText(targets: TargetSet, check: TargetCheck, option
   const s = styler(options.color ?? false);
   const lines: string[] = [];
   if (targets.source === 'default') lines.push(s('yellow', 'No targets declared: using the browserslist "defaults" query.'));
-  lines.push(s('bold', `Targets: ${targets.query}`) + s('dim', ` (${TARGET_SOURCES[targets.source]})`));
+  lines.push(s('bold', `Targets: ${targets.query}`) + s('dim', ` (${options.sourceLabel ?? TARGET_SOURCES[targets.source]})`));
   for (const v of check.violations) {
     lines.push(s('red', `✗ ${browserName(v.browser)} ${v.target}: needs ${formatSupport(v.minimum)}`));
     const demand = (id: string) => byId(id)?.support[v.browser] ?? 'unknown';

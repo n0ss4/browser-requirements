@@ -70,7 +70,7 @@ const emitted = (dir: string) => ['main.js', 'other.js'].map((f) => fs.readFileS
 const appended = (code: string) => code.match(/console\.warn\(\\?"\[browser-requirements\]/g)?.length ?? 0;
 
 describe.each<Bundler>(['webpack', 'rspack'])('%s development warnings (US4, research R10)', (bundler) => {
-  it('warns once per feature in the terminal and the module, never through compilation warnings', async () => {
+  it('warns once per feature in the terminal only: no module changes, no compilation warnings', async () => {
     const dir = copyFixture();
     fs.writeFileSync(path.join(dir, 'src/other.js'), 'export const other = (xs) => [...xs].toSorted();\n');
     const infra: string[] = [];
@@ -79,18 +79,20 @@ describe.each<Bundler>(['webpack', 'rspack'])('%s development warnings (US4, res
     try {
       const first = await watching.next();
       const lines = () => infra.filter((l) => l.includes('[browser-requirements]') && !l.includes('development hints'));
-      expect(infra.join('\n')).toContain('development hints against safari >= 15.4 (from the configured targets); production builds are authoritative.');
+      expect(infra.join('\n')).toContain('development hints against safari >= 15.4 (from the targets option or browser-requirements.config.json); production builds are authoritative.');
       expect(lines()).toHaveLength(1);
       expect(lines()[0]).toMatch(/\[browser-requirements\] Array\.prototype\.toSorted in src\/(list\/sort|other)\.js/);
       expect(lines()[0]!.slice(lines()[0]!.indexOf('[browser-requirements]'))).toMatch(WARNING);
-      expect(appended(emitted(dir))).toBe(1);
+      expect(appended(emitted(dir))).toBe(0);
       expect([...first.compilation.warnings]).toHaveLength(0);
 
-      // Both modules change and are rebuilt in the same session: nothing new.
+      // Both modules change and are rebuilt in the same session: the known feature is not repeated, a new one
+      // in an edited file is reported.
       fs.appendFileSync(path.join(dir, 'src/list/sort.js'), '// edited\n');
-      fs.appendFileSync(path.join(dir, 'src/other.js'), '// edited\n');
+      fs.appendFileSync(path.join(dir, 'src/other.js'), 'export const reversed = (xs) => [...xs].toReversed();\n');
       const second = await watching.next();
-      expect(lines()).toHaveLength(1);
+      expect(lines()).toHaveLength(2);
+      expect(lines()[1]).toContain('Array.prototype.toReversed in src/other.js:2:');
       expect(appended(emitted(dir))).toBe(0);
       expect([...second.compilation.warnings]).toHaveLength(0);
     } finally {

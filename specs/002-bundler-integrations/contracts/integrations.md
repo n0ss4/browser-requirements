@@ -59,12 +59,14 @@ object (added to the config schema, minor) instead of a function call. `adapter`
 | Build fails before output | Nothing printed, nothing added. |
 | Dev server (`dev: true`) | Development warnings (research R10); no build summary. |
 | Dev server (`dev: false`) / development build | No-op. |
-| `enabled: false` or `BROWSER_REQUIREMENTS=off` | No-op, including no source-map changes. |
+| `enabled: false` or `BROWSER_REQUIREMENTS=off` | No-op. |
 | Targets exceeded, `check` off | Summary shows the violations as warnings; build succeeds. |
 | Targets exceeded, `check` on | Build fails; message = `check` text output (feature, broken target, location). |
 | Integration throws, `check` off | Warning `browser requirements: analysis failed: <message>`; build succeeds. |
 | Integration throws, `check` on | Build fails: `browser requirements could not be checked: <message>`. |
-| Build emitted no maps | Maps generated internally and removed (research R4); build output unchanged. Not for Next.js. |
+| Build emitted no maps | Analysed without maps: build locations, origin `unknown`, files listed in `unmapped`; bundled polyfill packages and dependencies still recognised from the bundler's module list (research R4), which the CLI cannot do on the same files (a second known difference from FR-003). The full summary says what is lost; a failed `check` adds that its locations are the build's and how to find the code. Maps are never turned on (FR-002a). |
+| esbuild with `write: true` and no `metafile` | Nothing analysed; a warning asks for `metafile: true` or `write: false` (esbuild names its outputs only through them). |
+| Rollup/Rolldown/Vite chunk made only of virtual modules (`\0` ids, e.g. Vite's preload helper), no map | Analysed with an empty map: findings counted with origin `unknown`, no `unmapped` entry. The one known difference from the CLI report on the same files, which lists such a chunk as `no-source-map` (decided 2026-12-07). |
 
 ## Library API addition
 
@@ -101,6 +103,6 @@ Terminal (once per feature per session):
 [browser-requirements] Array.prototype.toSorted in src/list/sort.ts:42:18 needs Safari 16 (target 15.4), Firefox 115 (target 102)
 ```
 
-Browser console: the same text through `console.warn`, appended to the module that first used the feature.
+Only in the terminal: the served code is never changed (FR-002a, FR-019).
 Probable findings add `(probable: receiver type unknown)`. At dev-server start, once: `[browser-requirements]
 development hints against <query> (<source>); production builds are authoritative.`

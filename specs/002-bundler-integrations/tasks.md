@@ -28,10 +28,11 @@ the implementation. Bundler tests build real fixtures through each bundler's JS 
   paths, deterministic output (no timestamps, no absolute paths, stable sorting).
 - **Never import a bundler at runtime** from `src/integrations/*`: use `import type` only, and reach bundler
   classes through the objects the host passes in (`compiler.webpack`, `compiler.rspack`, `this` in Rollup hooks).
-- Integration code never changes emitted code or adds output files, except the `report`/`manifest` files the
-  user asked for and the dev-mode `console.warn` append (research R10).
+- Integration code only reads the build (FR-002a, policy since 2026-12-07): it never changes the build tool's
+  configuration, its emitted or served code, or drives the build, and adds no output files except the
+  `report`/`manifest` files the user asked for. Its options only change browser-requirements' own behaviour.
 - Every behaviour difference between an integration report and `analyze --kind output` on the same files is a
-  bug (FR-003), except `analyzed.build`.
+  bug (FR-003), except `analyzed.build` and chunks made only of virtual modules (contracts/integrations.md).
 
 ---
 
@@ -177,11 +178,11 @@ code only; a Next.js adapter for Turbopack builds.
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T053 [P] Extend scripts/bench.ts with `--integrations`: build the fixture app and the 5 MB benchmark build with Vite and webpack, with and without the integration, 5 runs each, print medians and the ratio; verify SC-003 (≤ 110% or + 3 s) and note the numbers in research.md R13
-- [ ] T054 [P] Write docs/integrations.md: setup per host (one dependency, one line: SC-001), options table (data-model.md), summary formats, gate, report files, library manifests, dev warnings and their limits, source maps (generated and removed; Next.js and Angular need their own maps), and per-framework sections (Next.js adapter incl. delegate `adapter`, Nuxt, SvelteKit, Astro, Angular post-build step, React Router)
-- [ ] T055 [P] Update docs/api.md (`analyzeOutput`, `formatReport(..., 'summary')`, new types), docs/cli.md (`--format summary`), docs/configuration.md (`next` object), docs/reading-the-report.md (`analyzed.build`, schema 1.3.0), docs/build-output.md (link to integrations as the preferred way), docs/README.md index
-- [ ] T056 [P] Update README.md ("What it does", Quick start with the Vite plugin, Status: 0.4 adds build tool integrations) and mark section 2 of docs/VISION.md as shipped with the differences from the proposal (editor hover out of scope, esbuild without dev warnings, Next.js via adapter, Angular via CLI step)
-- [ ] T057 Run `pnpm typecheck`, `pnpm test`, `pnpm build`, and the quickstart.md scenarios locally (frameworks: at least Next.js and one Vite-based framework); fix failures; tick every task in this file
+- [X] T053 [P] Extend scripts/bench.ts with `--integrations`: build the fixture app and the 5 MB benchmark build with Vite and webpack, with and without the integration, 5 runs each, print medians and the ratio; verify SC-003 (≤ 110% or + 3 s) and note the numbers in research.md R13
+- [X] T054 [P] Write docs/integrations.md: setup per host (one dependency, one line: SC-001), options table (data-model.md), summary formats, gate, report files, library manifests, dev warnings and their limits, source maps (generated and removed; Next.js and Angular need their own maps), and per-framework sections (Next.js adapter incl. delegate `adapter`, Nuxt, SvelteKit, Astro, Angular post-build step, React Router)
+- [X] T055 [P] Update docs/api.md (`analyzeOutput`, `formatReport(..., 'summary')`, new types), docs/cli.md (`--format summary`), docs/configuration.md (`next` object), docs/reading-the-report.md (`analyzed.build`, schema 1.3.0), docs/build-output.md (link to integrations as the preferred way), docs/README.md index
+- [X] T056 [P] Update README.md ("What it does", Quick start with the Vite plugin, Status: 0.4 adds build tool integrations) and mark section 2 of docs/VISION.md as shipped with the differences from the proposal (editor hover out of scope, esbuild without dev warnings, Next.js via adapter, Angular via CLI step)
+- [X] T057 Run `pnpm typecheck`, `pnpm test`, `pnpm build`, and the quickstart.md scenarios locally (frameworks: at least Next.js and one Vite-based framework); fix failures; tick every task in this file
 
 ---
 
@@ -242,6 +243,19 @@ T039 next ∥ T040 nuxt ∥ T041 sveltekit ∥ T042 astro ∥ T043 react-router 
 - 0.5.0: US3 (Next.js adapter, framework docs and CI) and US4 (dev warnings), or 0.4.x if small.
 
 Each increment keeps the CLI's output unchanged except the additive schema 1.3.0 field.
+
+## Phase 8: Read-only integrations (policy FR-002a, 2026-12-07)
+
+- [X] T058 Remove map generation from every host (forced hidden maps, `SourceMapDevToolPlugin`, esbuild `sourcemap`, the opt-in `generateSourceMaps` option, Vite's `build.sourcemap` changes); analyse without maps and say what is lost (research R4)
+- [X] T059 Stop wrapping `sourcemapPathTransform`; resolve deploy-folder source paths read-only in the engine (`normalizeSource`)
+- [X] T060 esbuild: stop turning on `metafile`; analyse with the project's `metafile` or `write: false`, otherwise warn and skip
+- [X] T061 Vite app builds: stop building environments from the plugin; wait for Vite's own builds and analyse after the last `closeBundle`
+- [X] T062 Dev warnings in the terminal only: no `console.warn` appended, no webpack/Rspack loader (`finishModules` + files from disk); FR-019 changed
+- [X] T063 Tests: no plugin exposes a hook that can change the build's options; the project's own maps stay byte-identical; framework fixtures use their own hidden maps
+- [X] T064 Docs and spec: integrations guide, build-output, VISION, spec FR-002/FR-002a/FR-019, contract, research R4/R5/R10/R13, plan, quickstart
+- [X] T065 Recognise bundled polyfill packages and dependencies without maps from each host's module list (`OutputUnit.modules`); tests on all six hosts (tests/integration/integrations/polyfills-without-maps.test.ts)
+- [X] T066 A failed `check` without maps says its locations are the build's and how to find the code
+- [X] T067 `ignore` also applies to mapped original sources in build analysis (CLI and plugins)
 
 ## Notes
 
