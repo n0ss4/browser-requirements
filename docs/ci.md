@@ -25,6 +25,9 @@ single comment:
 | Firefox | 94 | ⬆️ **115** | `Array.prototype.toSorted` at `src/cart/sort.ts:5` |
 ```
 
+When the change adds a feature, a **How to fix** list follows the table, with the same suggestions as
+[`check`](cli.md#check): the polyfill to import, the transpiler option, or how to guard it.
+
 The same table is added to the job summary.
 
 ### Minimal setup

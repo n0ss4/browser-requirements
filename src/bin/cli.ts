@@ -20,6 +20,9 @@ import { shouldColor } from '../output/style.js';
 import { targetCheckToText } from '../output/text.js';
 import { TOOL_VERSION } from '../version.js';
 
+/** What the target check text needs to suggest fixes (spec 004). */
+const remedyOptions = (report: Report) => ({ ...(report.remedies ? { remedies: report.remedies } : {}), ...(report.analyzed.build ? { buildTool: report.analyzed.build.tool } : {}) });
+
 const EXIT = { ok: 0, targetsNotMet: 1, stale: 1, usage: 2, internal: 3 } as const;
 
 class UsageError extends Error {}
@@ -138,10 +141,10 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
     if (opts.format === 'json') {
       write(opts.output, `${JSON.stringify({ report, targetCheck: check }, null, 2)}\n`);
     } else if (opts.format === 'summary') {
-      write(opts.output, formatReport(report, 'summary', { color: !opts.output && shouldColor(), warnings: targetWarnings(check) }));
+      write(opts.output, formatReport(report, 'summary', { color: !opts.output && shouldColor(), warnings: targetWarnings(check, report.remedies) }));
     } else {
       const color = !opts.output && shouldColor();
-      write(opts.output, `${formatReport(report, 'text', { details: opts.details, color })}\n${targetCheckToText(targets, check, { color })}`);
+      write(opts.output, `${formatReport(report, 'text', { details: opts.details, color })}\n${targetCheckToText(targets, check, { color, ...remedyOptions(report) })}`);
     }
     process.exitCode = check.met ? EXIT.ok : EXIT.targetsNotMet;
   });

@@ -25,7 +25,8 @@
               "type": "object", "required": ["feature", "findings"], "additionalProperties": false,
               "properties": {
                 "feature": { "$ref": "report-1.json#/$defs/featureId" },
-                "findings": { "type": "array", "items": { "$ref": "report-1.json#/$defs/finding" } }
+                "findings": { "type": "array", "items": { "$ref": "report-1.json#/$defs/finding" } },
+                "remedy": { "description": "1.4.0: how to remove a feature that raises the minimum, from the head report (spec 004)", "$ref": "report-1.json#/$defs/remedy" }
               }
             }
           },

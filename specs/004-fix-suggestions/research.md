@@ -32,11 +32,13 @@ module names by string rules (wrong for e.g. `es.array.iterator`); `core-js/modu
    literals, so a literal `/./s` is not fixed by it.
 2. **core-js module** covering the feature → `polyfill`: `certain` for `es.*` modules, `likely` for
    `web.*` modules (web polyfills, such as `structuredClone`, cover common cases, not every input).
-3. **Recognised package only** (es-shims and others) → `polyfill`, `likely`, no import line: the
-   packages are listed (their entry points differ).
+3. **Reviewed package only** (the hand-reviewed list in `scripts/lib/build-polyfills.ts`) →
+   `polyfill`, `likely`, with `import '<package>';`.
 4. Otherwise → `guard`, `certain` that no polyfill is known to the tool.
 
-When a remedy is `polyfill` from core-js, recognised packages are listed too as alternatives.
+Alternatives listed next to a polyfill are only reviewed packages. The rest of the package table is
+derived from feature names (es-shims naming) to *recognise* imports; a derived name may not exist on npm,
+so it is never suggested.
 
 **Why**: the order puts the most precise evidence first; confidence says whether the tool's own data
 proves the remedy works.

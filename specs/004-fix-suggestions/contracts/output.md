@@ -32,22 +32,27 @@ Under each blocking feature, after its locations, one remedy line (and an equiva
 
 ## `check --format summary` and the plugins' gate
 
-One added line per failing browser: `Fix: 3 polyfills (certain), 1 transpile, 1 guard → Safari 18`.
+Each target warning ends with what the certain polyfills would do:
+`Safari 18 exceeds target 15 (Document.startViewTransition) — 3 certain polyfills would leave 18` (or
+`would pass`); nothing is added when no blocking feature has one.
 
 ## `analyze --details`
 
-A `Fixes` section listing the remedy of each limiting feature.
+A `Fixes for the limiting features` section: the remedy of each feature in a `limitedBy`, for the first
+browser it limits.
 
 ## `compare --format markdown` (PR comment)
 
-For each cause feature of a raised minimum, a `Fix:` cell or line with the same text as `check`, when the
-head report has remedies.
+A **How to fix** list after the table: one bullet per feature that raises a minimum, with the same text as
+`check` and code in backticks, when the head report has remedies. The comparison JSON (1.4.0) carries
+`cause[].remedy` for raised rows. A 1.3.0 base still compares.
 
 ## Library
 
 ```ts
-import { remedyFor, remediesFor, afterFixes } from 'browser-requirements';
+import { remedyFor, remediesFor, checkTargets } from 'browser-requirements';
 ```
 
-`remediesFor(report)` returns `Remedy[]` (what `report.remedies` holds); `remedyFor(feature, context)` one;
-`afterFixes(report, violation)` the minimum after certain fixes.
+`remediesFor(findings, coreJsInstalled)` returns `Remedy[]` (what `report.remedies` holds, for the counting
+findings); `remedyFor(feature, { findings, installed })` one. `checkTargets` sets `afterFixes` on each
+violation.

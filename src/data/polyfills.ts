@@ -5,6 +5,8 @@ import data from './generated/features.json' with { type: 'json' };
 interface PolyfillTable {
   coreJs: Record<string, FeatureId[]>;
   packages: Record<string, FeatureId[]>;
+  coreJsEntries: Record<string, string>;
+  reviewed: Record<FeatureId, string[]>;
 }
 
 const table = (data as unknown as { polyfills: PolyfillTable }).polyfills;
@@ -70,3 +72,16 @@ export function featuresForSpecifier(specifier: string): PackagePolyfill | null 
   if (CORE_JS.has(name)) return coreJsPath(name, subpath);
   return result(name, table.packages[name] ?? []);
 }
+
+// Feature → core-js modules that install it (spec 004).
+const modulesByFeature = new Map<FeatureId, string[]>();
+for (const [module, ids] of Object.entries(table.coreJs)) for (const id of ids) modulesByFeature.set(id, [...(modulesByFeature.get(id) ?? []), module].sort());
+
+/** The core-js modules that install a feature, sorted (`es.*` before `web.*`). */
+export const coreJsModulesFor = (feature: FeatureId): readonly string[] => modulesByFeature.get(feature) ?? [];
+
+/** The entry to import for a core-js module (spec 004, research R1). */
+export const coreJsEntryFor = (module: string): string => table.coreJsEntries[module] ?? `core-js/modules/${module}.js`;
+
+/** Reviewed polyfill packages for a feature: the only packages ever suggested (research R2). */
+export const reviewedPackagesFor = (feature: FeatureId): readonly string[] => table.reviewed[feature] ?? [];

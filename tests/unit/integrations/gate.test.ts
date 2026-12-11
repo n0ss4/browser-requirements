@@ -36,8 +36,10 @@ describe('applyGate (FR-011, FR-012)', () => {
     const targets = resolveTargets('safari >= 15.4', FIXTURES);
     const gate = applyGate(report, targets, true);
     expect(gate.failed).toBe(true);
-    expect(gate.message).toBe(targetCheckToText(targets, checkTargets(report, targets), { sourceLabel: 'from the check option' }).trimEnd());
+    expect(gate.message).toBe(targetCheckToText(targets, checkTargets(report, targets), { sourceLabel: 'from the check option', remedies: report.remedies! }).trimEnd());
     expect(gate.message).toContain('Array.prototype.toSorted');
+    // With the fix (spec 004).
+    expect(gate.message).toContain("fix (certain): import 'core-js/actual/array/to-sorted';");
   });
 
   it('names where the targets came from in integration terms, never CLI flags', async () => {
@@ -54,7 +56,7 @@ describe('applyGate (FR-011, FR-012)', () => {
     const gate = applyGate(report, resolveTargets('safari >= 15.4', FIXTURES), false);
     expect(gate.failed).toBe(false);
     expect(gate.message).toBeUndefined();
-    expect(gate.warnings).toEqual(['Safari 16 exceeds target 15.4 (Array.prototype.toSorted)']);
+    expect(gate.warnings).toEqual(['Safari 16 exceeds target 15.4 (Array.prototype.toSorted) — 1 certain polyfill would pass']);
   });
 
   it('passes when the targets are met, and does nothing without targets', async () => {

@@ -9,7 +9,8 @@
 | `confidence` | `"certain" \| "likely"` | R2 |
 | `polyfill` | object, when `kind` is `polyfill` | `{ module?, import?, packages: string[], installed: boolean }`; `module` = core-js module (`es.array.to-sorted`), `import` = `import 'core-js/actual/array/to-sorted';`; both absent when only packages cover it |
 | `transpile` | object, when `kind` is `transpile` | `{ by: "transpiler" \| "bundler", note?: string }` |
-| `guard` | object, when `kind` is `guard` | `{ reason: "no-polyfill" \| "not-lowerable", example?: string }` |
+| `guard` | object, when `kind` is `guard` | `{ reason: "no-polyfill" \| "not-lowerable" }` |
+| `example` | string, optional | a feature-detection test the analysis recognises (R6), for any kind: guarding is always an option |
 | `inProject` | boolean | some counting finding is in the project's code |
 | `dependencies` | string[] | sorted package names of findings in dependencies |
 | `equivalent` | object, optional | `{ before, after, condition? }` (R5) |

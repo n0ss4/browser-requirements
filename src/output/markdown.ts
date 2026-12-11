@@ -2,6 +2,7 @@ import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
 import { countsIn } from '../model/minimums.js';
 import type { Comparison, Direction, Finding, InheritedCause, Report, Support } from '../model/types.js';
+import { remedyLines } from './remedies.js';
 
 export const COMPARISON_MARKER = '<!-- browser-requirements:comparison -->';
 const MAX_LOCATIONS = 3;
@@ -54,6 +55,22 @@ function datasetNote(c: Comparison): string | null {
   return `Note: the reports use different datasets (BCD ${b['browser-compat-data']} → ${h['browser-compat-data']}); some differences may come from the data.`;
 }
 
+/** One bullet per feature that raises a minimum, with its remedy (spec 004), first browser that needs it. */
+function fixLines(raised: readonly Comparison['browsers'][number][]): string[] {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const b of raised) {
+    for (const c of b.cause) {
+      if (!c.remedy || seen.has(c.feature)) continue;
+      seen.add(c.feature);
+      const name = c.findings[0]?.name ?? byId(c.feature)?.name ?? c.feature;
+      const text = remedyLines(c.remedy, { browser: b.browser, support: b.head ?? undefined, installHint: true, code: (s) => `\`${s}\`` });
+      lines.push(`- \`${name}\`: ${text.join('; ')}`);
+    }
+  }
+  return lines;
+}
+
 /** PR comment: marker, one row per raised or lowered browser; empty when nothing changed (FR-008). */
 export function comparisonToMarkdown(c: Comparison): string {
   if (c.errors.length > 0) {
@@ -69,6 +86,8 @@ export function comparisonToMarkdown(c: Comparison): string {
     const arrow = b.direction === 'raised' ? '⬆️' : '⬇️';
     lines.push(`| ${browserName(b.browser)} | ${formatSupport(b.base)} | ${arrow} **${formatSupport(b.head)}** | ${rowCause(b, code)} |`);
   }
+  const fixes = fixLines(raised);
+  if (fixes.length > 0) lines.push('', '**How to fix**', '', ...fixes);
   const note = datasetNote(c);
   if (note) lines.push('', `> ${note}`);
   for (const warning of c.warnings ?? []) lines.push('', `> Note: ${warning}.`);
