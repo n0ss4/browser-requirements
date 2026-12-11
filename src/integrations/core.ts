@@ -220,7 +220,8 @@ export async function finishRun(run: BuildRun, log: Log = consoleLog): Promise<R
     return { report, warnings: gate.warnings, ...(error ? { error } : {}) };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    if (options.check !== false) return { error: `${PREFIX} could not be checked: ${message}`, warnings: [] };
+    // A gate or a check of committed files that did not run must never pass (FR-013).
+    if (options.check !== false || options.manifest === 'check' || options.guard === 'check') return { error: `${PREFIX} could not be checked: ${message}`, warnings: [] };
     const warning = `${PREFIX}: analysis failed: ${message}`;
     log.warn(warning);
     return { warnings: [warning] };

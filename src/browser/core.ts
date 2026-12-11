@@ -234,7 +234,10 @@ export function checkBrowser(data: GuardData, options?: CheckOptions): CheckResu
   // Features: every limiting feature with a probe.
   var probed = false;
   var global = opts.global || globalObject();
-  var ids = Object.keys(data.features).sort();
+  // for…in, not Object.keys: ES3 engines (IE8) run this too.
+  var ids: string[] = [];
+  for (var key in data.features) if (hasOwn(data.features, key)) ids.push(key);
+  ids.sort();
   for (var i = 0; i < ids.length; i++) {
     var id = ids[i] as string;
     var path = (data.features[id] as { probe?: string[] }).probe;

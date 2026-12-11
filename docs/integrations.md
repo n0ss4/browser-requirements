@@ -189,6 +189,11 @@ paths, and whether a pre-app script is written too, come from [`guard` in the co
 file](configuration.md#runtime-guard-files). Only these files are written: the build's output is unchanged.
 See [Telling users their browser is too old](runtime-guard.md).
 
+The files are computed from the finished build, so a build has already bundled the JSON and copied
+`public/` when `guard: 'write'` updates them: **the build that writes them ships the previous version**.
+Use `'write'` locally and commit the files, and `'check'` for the builds you deploy: a check that passes
+means the files the build shipped match its code, and a stale file fails the build.
+
 ## Development warnings
 
 ```ts

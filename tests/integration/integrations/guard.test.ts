@@ -40,6 +40,16 @@ describe.each<Host>(['vite', 'webpack'])('guard option with %s (spec 003 FR-004)
   });
 });
 
+describe('a guard check that could not run (FR-013)', () => {
+  it("fails the build with guard: 'check' even with the target gate off", async () => {
+    const dir = copyFixture();
+    expect(await buildWith('vite', dir, { summary: false, guard: 'write' })).toBeNull();
+    // An inline suppression without a reason makes the analysis fail.
+    fs.appendFileSync(path.join(dir, 'src/main.js'), '// browser-requirements-ignore\nexport const n = 1;\n');
+    expect(await buildWith('vite', dir, { summary: false, guard: 'check' })).toContain('browser requirements could not be checked:');
+  });
+});
+
 describe('guard option validation', () => {
   it('rejects a value other than write, check or false', async () => {
     const dir = copyFixture();

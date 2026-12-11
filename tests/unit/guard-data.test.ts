@@ -91,19 +91,11 @@ describe('probeFor (research R4)', () => {
 
   it.each([
     ['javascript.builtins.WeakRef', ['WeakRef']],
-    ['api.structuredClone', ['structuredClone']],
-    ['api.AbortController', ['AbortController']],
     ['javascript.builtins.Object.groupBy', ['Object', 'groupBy']],
     ['javascript.builtins.Array.toSorted', ['Array', 'prototype', 'toSorted']],
     ['javascript.builtins.TypedArray.toSorted', ['Uint8Array', 'prototype', 'toSorted']],
     ['javascript.builtins.TypedArray.from', ['Uint8Array', 'from']],
     ['javascript.builtins.Intl.Segmenter', ['Intl', 'Segmenter']],
-    ['api.AbortSignal.timeout_static', ['AbortSignal', 'timeout']],
-    ['api.Navigator.share', ['Navigator', 'prototype', 'share']],
-    // members that live on the instance (unforgeable), not on the prototype
-    ['api.Window.cookieStore', ['cookieStore']],
-    ['api.Document.location', ['document', 'location']],
-    ['api.Location.ancestorOrigins', ['location', 'ancestorOrigins']],
   ])('%s → %j', (id, expected) => {
     expect(probe(id)).toEqual(expected);
   });
@@ -123,11 +115,17 @@ describe('probeFor (research R4)', () => {
     'javascript.builtins.Error.cause',
     'javascript.builtins.RegExp.lastIndex',
     'javascript.builtins.Object.proto',
-    // events and Web API behaviour sub-features
+    // only in cross-origin isolated pages
+    'javascript.builtins.SharedArrayBuffer',
+    // Web APIs: exposure (window, workers, secure contexts) is unknown, so none is probed
+    'api.structuredClone',
+    'api.AbortController',
+    'api.AbortSignal.timeout_static',
+    'api.Navigator.share',
+    'api.Window.cookieStore',
     'api.Document.fullscreenchange_event',
-    'api.CacheStorage.secure_context_required',
-    // interfaces not exposed as globals in a page
     'api.ANGLE_instanced_arrays',
+    'api.FetchEvent',
   ])('%s has no probe', (id) => {
     expect(probe(id)).toBeUndefined();
   });

@@ -33,6 +33,14 @@ describe('guard detection (research R6, Clarification Q2)', () => {
     expect(groupBy("function f(l) { if (typeof Object.groupBy === 'undefined') return; else console.log(); return Object.groupBy(l, String); }").at(-1)?.guarded).toBe(false);
   });
 
+  it('a strict comparison with null is no absence test: a missing member is undefined', () => {
+    const groupBy = (code: string) => scan(code).find((f) => f.feature === 'javascript.builtins.Object.groupBy' && f.location.column === code.indexOf('Object.groupBy(') + 1)?.guarded;
+    expect(groupBy('function f(l) { if (Object.groupBy === null) return; return Object.groupBy(l, String); }')).toBe(false);
+    expect(groupBy('function f(l) { if (null === Object.groupBy) return; return Object.groupBy(l, String); }')).toBe(false);
+    expect(groupBy('function f(l) { if (Object.groupBy == null) return; return Object.groupBy(l, String); }')).toBe(true);
+    expect(groupBy('function f(l) { if (Object.groupBy === undefined) return; return Object.groupBy(l, String); }')).toBe(true);
+  });
+
   it('keeps an early-exit guard inside its own block', () => {
     const findings = scan("function f() { if (!Object.groupBy) return; } Object.groupBy([], String);").filter((f) => f.feature === 'javascript.builtins.Object.groupBy');
     // The last finding is the use outside the function; the check itself may be reported too.

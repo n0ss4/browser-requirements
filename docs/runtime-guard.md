@@ -34,7 +34,9 @@ npx browser-requirements guard dist --kind output --check   # exit 1 when it is 
 ```
 
 Or let your build do it, with the [plugin](integrations.md) option `guard: 'write'` (locally) or
-`guard: 'check'` (in CI). See the [CLI reference](cli.md#guard) for every option.
+`guard: 'check'` (in CI). The files come from the finished build, so a build with `'write'` ships the
+previous version: commit what it writes, and deploy only builds that pass `'check'`. See the
+[CLI reference](cli.md#guard) for every option.
 
 ## 2. Inside the app
 
@@ -83,8 +85,9 @@ export function Root() {
 The check uses two methods, and the browser is unsupported when either says so:
 
 - **Identification**: the browser and version from its user agent, compared with the minimums.
-- **Features**: each feature that sets a minimum is tested (`'toSorted' in Array.prototype`), when that can
-  be done reliably.
+- **Features**: each JavaScript built-in that sets a minimum is tested (`'toSorted' in Array.prototype`),
+  when that can be done reliably. Web APIs are not tested: many exist only in workers or on https pages,
+  so a test could fail in a browser that has them. Identification decides for those.
 
 `decidedBy` tells you which one decided, so a wrongly identified browser can be told apart from a feature
 that is really missing.
@@ -165,8 +168,9 @@ the page.
   unsupported. A browser you didn't list in `browsers` is treated the same way.
 - **Syntax can only be caught before the app.** If your app is running, its syntax already parsed, so the
   in-app check tests built-ins and APIs only. Syntax features are listed in `untested`.
-- **Not every feature can be tested.** Events, behaviour changes and properties that only exist on
-  instances have no test; identification alone decides for them.
+- **Not every feature can be tested.** Web APIs, syntax, behaviour changes and properties that only exist
+  on instances have no test (they are listed in `untested`); identification alone decides for them. An
+  unrecognized browser that lacks only one of those is let through.
 - **User agents can lie, or be frozen.** iOS reports `18_6` as its version from iOS 26 on; when that
   frozen value is below the minimum, identification says nothing rather than block a phone that may be
   current. Feature tests still apply.

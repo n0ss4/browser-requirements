@@ -238,3 +238,17 @@ describe('nothing is sent anywhere (spec 003 FR-013, US4)', () => {
     fetchSpy.mockRestore();
   });
 });
+
+describe('ES3 engines (IE8)', () => {
+  it('checkBrowser runs without Object.keys', () => {
+    const keys = Object.keys;
+    let result: unknown;
+    (Object as { keys?: unknown }).keys = undefined;
+    try {
+      result = checkBrowser(DATA, { userAgent: 'Mozilla/4.0 (compatible; MSIE 8.0; Windows NT 6.1; Trident/4.0)', global: OLD });
+    } finally {
+      Object.keys = keys; // before asserting: the matchers use it
+    }
+    expect(result).toMatchObject({ supported: false, browser: { id: 'ie', version: '8.0' }, missing: [TO_SORTED], untested: [PRIVATE_FIELDS] });
+  });
+});

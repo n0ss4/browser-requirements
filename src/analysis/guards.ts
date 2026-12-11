@@ -47,10 +47,14 @@ function checkedName(expr: AstNode | null | undefined): string[] {
   return name ? [name] : [];
 }
 
-const isUndefined = (n: AstNode | null | undefined): boolean => {
+/**
+ * `undefined` or `void 0`; `null` only when `loose` (`==`): a missing property is `undefined`, so
+ * `X.m === null` is false when `m` is absent and is no absence test.
+ */
+const isUndefined = (n: AstNode | null | undefined, loose: boolean): boolean => {
   if (!n) return false;
   const node = unwrap(n);
-  return (node.type === 'Identifier' && node.name === 'undefined') || (node.type === 'UnaryExpression' && node.operator === 'void') || (node.type === 'Literal' && node.value === null);
+  return (node.type === 'Identifier' && node.name === 'undefined') || (node.type === 'UnaryExpression' && node.operator === 'void') || (loose && node.type === 'Literal' && node.value === null);
 };
 
 /**
@@ -58,7 +62,7 @@ const isUndefined = (n: AstNode | null | undefined): boolean => {
  * block runs only when they are present (spec 002: early exits in framework runtimes).
  *
  * Recognised: `!<guard>`, `typeof X.m === 'undefined'` (and `==`), `typeof X.m !== 'function' | 'object' |
- * 'symbol'` (and `!=`), `X.m === undefined | void 0 | null` (either side, `==` too), and `||` combinations.
+ * 'symbol'` (and `!=`), `X.m === undefined | void 0` (either side, `==` too), `X.m == null`, and `||` combinations.
  */
 export function absentNames(test: AstNode): string[] {
   const node = unwrap(test.type === 'ChainExpression' ? test.expression : test);
@@ -75,8 +79,9 @@ export function absentNames(test: AstNode): string[] {
     return [];
   }
   if (!positive) return [];
-  if (isUndefined(node.right)) return checkedName(node.left);
-  if (isUndefined(node.left)) return checkedName(node.right);
+  const loose = node.operator === '==';
+  if (isUndefined(node.right, loose)) return checkedName(node.left);
+  if (isUndefined(node.left, loose)) return checkedName(node.right);
   return [];
 }
 

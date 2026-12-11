@@ -72,8 +72,15 @@ implemented in `src/data/probes.ts`): `builtin-global` / `web-api` without membe
 `builtin-static` → `[owner, member]`; `builtin-instance` → `[owner, "prototype", member]`; static `web-api`
 member → `[owner, member]`; other `web-api` member → `[owner, "prototype", member]`.
 
-**Safety rules** (added during implementation): a probe that fails in a browser that *does* support the
-feature would lock real users out, so a feature gets no probe unless its path is certain:
+**Safety rules** (added during implementation and review): a probe that fails in a browser that *does*
+support the feature would lock real users out, so a feature gets no probe unless its path is certain:
+
+- **Web APIs get no probe at all** (code review of PR #30). Many are exposed only in workers (`FetchEvent`,
+  `FileReaderSync`) or only in secure contexts (`navigator.serviceWorker` on http), and the dataset does
+  not record exposure; a Workbox service worker in the build would have made every page fail
+  `'FetchEvent' in window`. Identification decides for them. The rules below for Web API members are
+  therefore no longer used;
+- `SharedArrayBuffer` and its members: only exposed in cross-origin isolated pages;
 
 - names that are not plain identifiers: well-known symbols (`@@iterator`), behaviour sub-features
   (`key_equality_for_zeros`), events (`fullscreenchange_event`), WebGL extension interfaces;
