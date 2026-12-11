@@ -110,5 +110,8 @@ describe('stored reads and own methods in build output (spec 009)', () => {
     expect(own.map((f) => f.confidence)).toEqual(['probable']);
     const builtIn = output('function g(a) { return a.toArray(); }').filter((f) => f.feature === 'javascript.builtins.Iterator.toArray');
     expect(builtIn.map((f) => f.confidence)).toEqual(['certain']);
+    // A wrapper that forwards to the built-in (Vue's reactive arrays) is not an own method.
+    const wrapped = output('const i = { toSorted(e) { return raw(this).toSorted(e); } }; function g(a) { return a.toSorted(); }').filter((f) => f.feature === 'javascript.builtins.Array.toSorted');
+    expect(wrapped.every((f) => f.confidence === 'certain')).toBe(true);
   });
 });

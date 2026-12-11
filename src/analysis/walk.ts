@@ -150,7 +150,31 @@ const EMPTY_GUARDS: string[] = [];
 const ANY = '*';
 const ANY_GUARD = [ANY];
 
-/** Names of methods and function-valued properties the program defines (spec 009). */
+/** Whether a function's body calls a method of the same name: a wrapper of the built-in (Vue's `toSorted(e) { return raw(this).toSorted(e) }`). */
+function forwards(fn: AstNode | undefined, name: string): boolean {
+  let found = false;
+  const walk = (node: AstNode) => {
+    if (found) return;
+    if (node.type === 'CallExpression' && isNode(node.callee) && unwrap(node.callee).type === 'MemberExpression' && memberName(unwrap(node.callee)) === name) {
+      found = true;
+      return;
+    }
+    for (const key of Object.keys(node)) {
+      if (SKIP_KEYS.has(key)) continue;
+      const value = node[key];
+      if (Array.isArray(value)) {
+        for (const child of value) if (isNode(child)) walk(child);
+      } else if (isNode(value)) walk(value);
+    }
+  };
+  if (isNode(fn)) walk(fn);
+  return found;
+}
+
+/**
+ * Names of methods and function-valued properties the program defines (spec 009), except wrappers that
+ * forward to the method of the same name, which use the built-in.
+ */
 function definedNames(program: AstNode): Set<string> {
   const names = new Set<string>();
   const keyName = (key: AstNode | undefined, computed: boolean) => (isNode(key) && !computed ? (key.type === 'Identifier' ? key.name : key.type === 'Literal' && typeof key.value === 'string' ? key.value : undefined) : undefined);
@@ -158,11 +182,11 @@ function definedNames(program: AstNode): Set<string> {
   const walk = (node: AstNode) => {
     if ((node.type === 'MethodDefinition' || (node.type === 'Property' && (node.method || isFunction(node.value))) || (node.type === 'PropertyDefinition' && isFunction(node.value)))) {
       const name = keyName(node.key, node.computed === true);
-      if (name) names.add(name);
+      if (name && !forwards(node.value, name)) names.add(name);
     }
     if (node.type === 'AssignmentExpression' && isNode(node.left) && node.left.type === 'MemberExpression' && isFunction(node.right)) {
       const name = memberName(node.left);
-      if (name) names.add(name);
+      if (name && !forwards(node.right, name)) names.add(name);
     }
     for (const key of Object.keys(node)) {
       if (SKIP_KEYS.has(key)) continue;
