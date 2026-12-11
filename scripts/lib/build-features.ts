@@ -1,6 +1,7 @@
 import type { BaselineInfo, BrowserId, Feature, FeatureKind, Support, Version } from '../../src/model/types.js';
 import { compareVersions, parseVersion } from '../../src/model/version.js';
 import { DATA_BROWSERS } from '../../src/data/browsers.js';
+import { CSS_IDENT, CSS_UNIT_GROUPS } from '../../src/data/css.js';
 
 // ---- Minimal shapes of the datasets we read ----
 
@@ -28,6 +29,7 @@ export interface BcdData {
   __meta: { version: string };
   javascript: Record<string, BcdNode>;
   api: Record<string, BcdNode>;
+  css?: Record<string, BcdNode>;
 }
 
 export interface WebFeatureStatus {
@@ -198,8 +200,67 @@ export function buildFeatures(input: BuildInput): BuildOutput {
     }
   }
 
+  if (input.bcd.css) addCss(input.bcd.css, add);
+
   features.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { features, warnings };
+}
+
+type Add = (id: string, compat: CompatStatement, kind: FeatureKind, name: string) => void;
+
+/** Last path segment of an MDN URL: `…/Values/color_value/color-mix` → `color-mix`. */
+const mdnPage = (compat: CompatStatement) => compat.mdn_url?.split(/[/#]/).filter(Boolean).pop()?.toLowerCase();
+
+/**
+ * The CSS entries the detector can map a construct to (spec 006 research R2), and only those: properties
+ * and their keyword values, pseudo-classes and pseudo-elements, nesting, at-rules, media features, the
+ * range syntax, `@supports selector()`, functions and length units. Vendor-prefixed names are left out.
+ */
+function addCss(css: Record<string, BcdNode>, add: Add): void {
+  for (const [prop, node] of entries(css.properties ?? {})) {
+    if (prop.startsWith('-') || !node.__compat) continue;
+    add(`css.properties.${prop}`, node.__compat, 'css', prop === 'custom-property' ? 'custom properties (--*)' : prop);
+    for (const [keyword, child] of entries(node)) {
+      if (CSS_IDENT.test(keyword) && child.__compat) add(`css.properties.${prop}.${keyword}`, child.__compat, 'css', `${prop}: ${keyword}`);
+    }
+  }
+
+  for (const [name, node] of entries(css.selectors ?? {})) {
+    if (name.startsWith('-') || !node.__compat) continue;
+    const page = mdnPage(node.__compat);
+    if (name === 'nesting') add('css.selectors.nesting', node.__compat, 'css', 'CSS nesting');
+    else if (page?.startsWith(':')) add(`css.selectors.${name}`, node.__compat, 'css', page);
+  }
+
+  const atRules = css['at-rules'] ?? {};
+  for (const [name, node] of entries(atRules)) {
+    if (name.startsWith('-') || !node.__compat) continue;
+    add(`css.at-rules.${name}`, node.__compat, 'css', `@${name}`);
+  }
+  for (const [feature, child] of entries((atRules.media ?? {}) as BcdNode)) {
+    if (!child.__compat) continue;
+    if (CSS_IDENT.test(feature)) add(`css.at-rules.media.${feature}`, child.__compat, 'css', `@media (${feature})`);
+    else if (feature === 'range_syntax') add('css.at-rules.media.range_syntax', child.__compat, 'css', '@media range syntax');
+  }
+  const selector = (atRules.supports as BcdNode | undefined)?.selector as BcdNode | undefined;
+  if (selector?.__compat) add('css.at-rules.supports.selector', selector.__compat, 'css', '@supports selector()');
+
+  // Functions: the entry whose MDN page is the function's own (`color-mix`), at any depth up to 3.
+  const walkTypes = (prefix: string, node: BcdNode, depth: number) => {
+    for (const [key, child] of entries(node)) {
+      const id = `${prefix}.${key}`;
+      if (child.__compat && CSS_IDENT.test(key) && mdnPage(child.__compat) === key) add(id, child.__compat, 'css', `${key}()`);
+      if (depth < 3) walkTypes(id, child, depth + 1);
+    }
+  };
+  walkTypes('css.types', css.types ?? {}, 1);
+
+  for (const [unit, child] of entries(css.types?.length ?? {})) {
+    if (!child.__compat) continue;
+    const group = CSS_UNIT_GROUPS[unit];
+    if (group) add(`css.types.length.${unit}`, child.__compat, 'css', group.name);
+    else if (CSS_IDENT.test(unit)) add(`css.types.length.${unit}`, child.__compat, 'css', `${unit} unit`);
+  }
 }
 
 function walkSyntax(prefix: string, node: BcdNode, add: (id: string, compat: CompatStatement, kind: FeatureKind, name: string) => void): void {

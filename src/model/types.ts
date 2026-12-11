@@ -17,7 +17,7 @@ export interface Location {
   column: number;
 }
 
-export type FeatureKind = 'syntax' | 'builtin-global' | 'builtin-static' | 'builtin-instance' | 'web-api';
+export type FeatureKind = 'syntax' | 'builtin-global' | 'builtin-static' | 'builtin-instance' | 'web-api' | 'css';
 
 export interface BaselineInfo {
   status: 'high' | 'low' | false;
