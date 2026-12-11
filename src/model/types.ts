@@ -307,3 +307,30 @@ export interface NextOptions {
 
 export const REPORT_SCHEMA_VERSION = '1.3.0';
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
+export const GUARD_SCHEMA_VERSION = '1.0.0';
+
+/** One browser of the guard data file (spec 003, data-model.md). Equal to the report's row. */
+export interface GuardBrowser {
+  /** null = any version. */
+  minimum: Support | null;
+  /** Sorted. */
+  limitedBy: FeatureId[];
+}
+
+/** A limiting feature of the guard data file (research R4). */
+export interface GuardFeature {
+  kind: 'syntax' | 'builtin' | 'api';
+  /** Non-empty property path from the global object; absent when the feature cannot be tested safely. */
+  probe?: string[];
+}
+
+/** The guard data file, `browser-requirements.json` (spec 003, schemas/guard-1.json). */
+export interface GuardData {
+  schemaVersion: string;
+  generator: { name: string; version: string };
+  analyzed: 'source' | 'output';
+  datasets: Datasets;
+  browsers: Record<BrowserId, GuardBrowser>;
+  /** Exactly the union of every browser's `limitedBy`. */
+  features: Record<FeatureId, GuardFeature>;
+}

@@ -66,11 +66,25 @@ inherited (on by default): the guard is about what the app ships, dependencies i
 is most likely to lack; probing every finding would grow the file with the app. Probes are data, never
 code: the core evaluates them with `in` checks, so no `eval` and no CSP issue.
 
-**Probe derivation** (from the feature's `kind`, `owner`, `member`, `static` in `features.json`):
-`builtin-global` / `web-api` without member → `[name]`; `builtin-static` → `[owner, member]`;
-`builtin-instance` → `[owner, "prototype", member]`; `web-api` member → `[owner, member]` when static,
-else `[owner, "prototype", member]`. Anything else (syntax, events, parameters, behaviour sub-features)
-has no probe and is decided by identification only.
+**Probe derivation** (from the feature's `kind`, `owner`, `member`, `static` in `features.json`,
+implemented in `src/data/probes.ts`): `builtin-global` / `web-api` without member → `[name]`;
+`builtin-static` → `[owner, member]`; `builtin-instance` → `[owner, "prototype", member]`; static `web-api`
+member → `[owner, member]`; other `web-api` member → `[owner, "prototype", member]`.
+
+**Safety rules** (added during implementation): a probe that fails in a browser that *does* support the
+feature would lock real users out, so a feature gets no probe unless its path is certain:
+
+- names that are not plain identifiers: well-known symbols (`@@iterator`), behaviour sub-features
+  (`key_equality_for_zeros`), events (`fullscreenchange_event`), WebGL extension interfaces;
+- built-in owners that are not globals (`AsyncGenerator`, `Generator`, `TypedArray` itself);
+  `TypedArray` members are probed on `Uint8Array`, which inherits them;
+- built-in members that are own properties of instances or have another real name (`Error.cause`,
+  `RegExp.lastIndex`, `Object.proto`), some of which the dataset files as static;
+- `[LegacyUnforgeable]` Web API members live on the instance: `Window` members are probed on the global,
+  `Document` on `document`, `Location` on `location`.
+
+The probe never reads its last link (prototype getters throw when read on the prototype), and an access
+that throws counts as present.
 
 **Rejected**: reusing the manifest format as is — it has `where` and `suppressions` (paths into the
 project, useless and revealing in a public file) and no probes.
