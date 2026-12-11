@@ -12,7 +12,10 @@ let dir: string;
 const commits: string[] = [];
 
 function git(args: string[], date?: string) {
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_SYSTEM: os.devNull, ...(date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {}) };
+  // An empty config file, not os.devNull: git on Windows can't read \\.\nul as a config file.
+  const empty = path.join(dir, '..', `${path.basename(dir)}.gitconfig`);
+  if (!fs.existsSync(empty)) fs.writeFileSync(empty, '');
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1', ...(date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {}) };
   return execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8' });
 }
 
@@ -42,7 +45,10 @@ beforeAll(() => {
   commit('style: rename', '2026-04-02T10:00:00Z', { 'src/main.js': 'console.log(2);\n' });
 });
 
-afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterAll(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(`${dir}.gitconfig`, { force: true });
+});
 
 describe('history (spec 008)', () => {
   let result: History;
