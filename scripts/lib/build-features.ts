@@ -255,7 +255,7 @@ function addCss(css: Record<string, BcdNode>, add: Add): void {
   };
   walkTypes('css.types', css.types ?? {}, 1);
 
-  for (const [unit, child] of entries(css.types?.length ?? {})) {
+  for (const [unit, child] of entries((css.types?.length ?? {}) as BcdNode)) {
     if (!child.__compat) continue;
     const group = CSS_UNIT_GROUPS[unit];
     if (group) add(`css.types.length.${unit}`, child.__compat, 'css', group.name);
