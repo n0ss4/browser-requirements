@@ -92,7 +92,7 @@ Babel and SWC already lower *syntax* for the declared targets, and core-js can p
 
 ## 4. Runtime guard: fail gracefully instead of blank pages
 
-> **Built in spec 003, for the next release.** See [Telling users their browser is too old](runtime-guard.md).
+> **Shipped in 0.4.0.** See [Telling users their browser is too old](runtime-guard.md).
 > Differences from the proposal below: the open questions are settled (both methods, user agent and
 > feature tests, and the result says which decided; the script ships no message of its own). The pre-app
 > script is generated with the data embedded (`guard --write --script`) instead of a fixed file, so it needs
