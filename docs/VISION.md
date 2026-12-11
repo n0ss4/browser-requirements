@@ -129,6 +129,11 @@ with their real users.
 
 ## 5. Decisions with real users, not global averages
 
+> **Built in spec 005, for the next release.** See [Coverage](reading-the-report.md#coverage): the share of
+> an audience (global, a country, or the team's own browserslist statistics file) the minimums cover, what
+> each browser leaves out, and the features whose removal recovers the most users, with their fix. The
+> trend over time is not built: it needs historical usage data the tool doesn't have offline.
+
 Global usage statistics are a poor proxy for a specific audience (a B2B app on locked-down corporate
 Windows machines is not the global average). Accept exports from common analytics tools and compute:
 
@@ -139,6 +144,10 @@ Windows machines is not the global average). Accept exports from common analytic
   feature becomes safe for a given coverage target.
 
 ## 6. PR feedback
+
+> **Built**: the GitHub Action comments only when minimums change, and since specs 004 and 005 the
+> comment says how to fix each new feature and the estimated impact on users. Trend lines over the
+> project's history are not built.
 
 A GitHub Action that comments on pull requests only when the minimum requirements change:
 

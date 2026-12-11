@@ -47,6 +47,7 @@ with exit code `2` and a message saying what is wrong.
 | `suppressions` | object[] | | Findings to ignore, each with a reason. See [below](#ignoring-findings). |
 | `inherit` | boolean | `true` | Merge the [compatibility manifests](manifests.md) of your dependencies. `--no-inherit` turns it off. |
 | `inheritDevDependencies` | boolean | `false` | Also follow `devDependencies` when inheriting, for apps that bundle libraries listed there. `--inherit-dev-dependencies` turns it on. |
+| `usage` | string | `"global"` | Who [coverage](reading-the-report.md#coverage) is computed for: `"global"`, a country code (`"ES"`), or a browserslist statistics file, relative to the config file. `--usage` overrides it. |
 | `next` | object | | Options of the [Next.js adapter](integrations.md#nextjs). See [below](#nextjs-adapter-options). |
 | `guard` | object | | Files of the [runtime guard](runtime-guard.md). See [below](#runtime-guard-files). |
 

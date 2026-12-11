@@ -34,7 +34,7 @@ describe('check suggests fixes (spec 004, contracts/output.md)', () => {
 
   it('puts remedies and afterFixes in the JSON', () => {
     const json = JSON.parse(run(['check', 'src', '--targets', 'safari >= 15', '--format', 'json'], DIR).stdout);
-    expect(json.report.schemaVersion).toBe('1.4.0');
+    expect(json.report.schemaVersion).toBe('1.5.0');
     expect(json.report.remedies.map((r: { feature: string; kind: string }) => `${r.kind} ${r.feature}`)).toEqual([
       'guard api.Document.startViewTransition',
       'polyfill api.structuredClone',

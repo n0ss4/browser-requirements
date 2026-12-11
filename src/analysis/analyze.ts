@@ -4,6 +4,7 @@ import { DEFAULT_BROWSERS } from '../data/browsers.js';
 import { byId, datasets } from '../data/features.js';
 import { computeBaseline } from '../model/baseline.js';
 import { computeMinimums, countsIn, type CountOptions, type Inheritance } from '../model/minimums.js';
+import { computeCoverage, loadUsage, type Usage } from '../model/coverage.js';
 import { remediesFor } from '../model/remedies.js';
 import { compareSupport } from '../model/version.js';
 import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
@@ -37,6 +38,8 @@ export interface AnalyzeOptions {
   inherit?: boolean;
   /** Also follow the analysed package's devDependencies when inheriting. Default: config, else false. */
   inheritDevDependencies?: boolean;
+  /** Audience for coverage: `global`, a country code, or a statistics file relative to `root` (spec 005). Default: config, else global. */
+  usage?: string;
 }
 
 const compareFindings = (a: Finding, b: Finding) =>
@@ -97,6 +100,8 @@ interface Settings {
   consumer?: string;
   /** core-js is a dependency of the analysed package (spec 004, research R8). */
   coreJsInstalled: boolean;
+  /** The audience coverage is computed for (spec 005). */
+  usage: Usage;
   /** `ignore` from the configuration and the options, as patterns over root-relative paths. */
   ignore: RegExp[];
 }
@@ -109,7 +114,15 @@ function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: 
   const { inheritance, consumer } = readInheritance(options.inherit ?? config.inherit ?? true, root, paths, browsers, inheritDevDependencies);
   const ignore = [...(config.ignore ?? []), ...(options.ignore ?? [])].map(globToRegExp);
   const coreJsInstalled = hasCoreJs(consumer ?? findConsumerPackage(root, paths));
-  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, coreJsInstalled, ...(consumer ? { consumer } : {}) };
+  // A file from the options is relative to root; one from the config, to the config file. Recorded relative to root.
+  const usage = options.usage !== undefined ? loadUsage(options.usage, { root }) : config.usage !== undefined ? relativeUsage(loadUsage(config.usage, { root: configDir }), configDir, root) : loadUsage('global', { root });
+  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, coreJsInstalled, usage, ...(consumer ? { consumer } : {}) };
+}
+
+/** A statistics file named in the config, recorded relative to the project root. */
+function relativeUsage(usage: Usage, configDir: string, root: string): Usage {
+  if (usage.audience.kind !== 'file') return usage;
+  return { ...usage, audience: { kind: 'file', name: path.relative(root, path.resolve(configDir, usage.audience.name)).split(path.sep).join('/') } };
 }
 
 /** core-js in the package's dependencies or devDependencies (research R8). */
@@ -221,7 +234,7 @@ function mapOf(unit: PendingUnit, code: string, root: string): MapResult {
 
 function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: string, fileCount: number, settings: Settings, build?: BuildInfo): Report {
   const { findings, skipped, unmapped, polyfillCandidates, bundledPackages } = analysed;
-  const { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, consumer, coreJsInstalled } = settings;
+  const { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, consumer, coreJsInstalled, usage } = settings;
   findings.sort(compareFindings);
   const polyfills = mergePolyfills(polyfillCandidates);
   markPolyfilled(findings, polyfills);
@@ -231,7 +244,7 @@ function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: str
     measureBundledPackages(inheritance, bundledPackages, findings, browsers, { includePolyfilled });
   }
 
-  return {
+  const report: Report = {
     schemaVersion: REPORT_SCHEMA_VERSION,
     tool: { name: 'browser-requirements', version: TOOL_VERSION },
     analyzed: { kind, root: '.', files: fileCount, ...(build ? { build } : {}) },
@@ -247,6 +260,7 @@ function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: str
     inherited: inheritance.inherited,
     remedies: remediesFor(findings.filter(countsIn({ options: { includePolyfilled } })), coreJsInstalled),
   };
+  return { ...report, coverage: computeCoverage(report, usage) };
 }
 
 /** Dependencies' manifests for the package of the analysed code (FR-015, research R25). */

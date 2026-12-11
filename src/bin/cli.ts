@@ -56,6 +56,7 @@ interface AnalyzeFlags {
   details?: boolean;
   includePolyfilled?: boolean;
   inheritDevDependencies?: boolean;
+  usage?: string;
 }
 
 /** `--no-inherit` gives false; absent gives undefined so the config applies. */
@@ -80,7 +81,8 @@ function analyzeOptions(command: Command, withFormat: string[]): Command {
     .option('--details', 'text format: show next limiting features and all findings')
     .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
     .option('--no-inherit', "do not merge compatibility manifests published by dependencies")
-    .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests');
+    .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests')
+    .option('--usage <audience>', 'audience for coverage: global, a country code (ES) or a browserslist stats file (default: config usage, then global)');
 }
 
 analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json', 'summary']).action(
@@ -95,6 +97,7 @@ analyzeOptions(program.command('analyze').description('Compute the minimum brows
       includePolyfilled: opts.includePolyfilled,
       inherit: inheritFlag(command),
       inheritDevDependencies: opts.inheritDevDependencies,
+      usage: opts.usage,
     });
     const color = !opts.output && opts.format !== 'json' && shouldColor();
     write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
@@ -136,6 +139,7 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
       includePolyfilled: opts.includePolyfilled,
       inherit: inheritFlag(command),
       inheritDevDependencies: opts.inheritDevDependencies,
+      usage: opts.usage,
     });
     const check = checkTargets(report, targets);
     if (opts.format === 'json') {

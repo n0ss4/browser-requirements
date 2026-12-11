@@ -4,6 +4,7 @@ import { byId } from '../data/features.js';
 import type { BrowserMinimum, BuildTool, Disagreement, Finding, InheritedPackage, Location, PackageRef, Remedy, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
 import { countsIn } from '../model/minimums.js';
 import { compareSupport } from '../model/version.js';
+import { coverageLines } from './coverage.js';
 import { remedyLines } from './remedies.js';
 import { styler } from './style.js';
 
@@ -95,6 +96,7 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
 
   const { status, year } = report.baseline;
   lines.push(status === false ? 'Not Baseline' : `Baseline${year ? ` ${year}` : ''} (${status === 'high' ? 'widely available' : 'newly available'})`);
+  if (report.coverage) lines.push(...coverageLines(report.coverage, findings));
 
   const rising = report.browsers.filter((b) => b.couldRiseTo);
   if (rising.length > 0) {
