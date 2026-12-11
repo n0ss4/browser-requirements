@@ -61,6 +61,10 @@ export function remedyFor(id: FeatureId, context: RemedyContext): Remedy {
 /** One remedy per distinct feature of `findings`, sorted by feature. */
 export function remediesFor(findings: readonly Finding[], installed: boolean): Remedy[] {
   const byFeature = new Map<FeatureId, Finding[]>();
-  for (const f of findings) byFeature.set(f.feature, [...(byFeature.get(f.feature) ?? []), f]);
+  for (const f of findings) {
+    const list = byFeature.get(f.feature);
+    if (list) list.push(f);
+    else byFeature.set(f.feature, [f]);
+  }
   return [...byFeature.keys()].sort().map((id) => remedyFor(id, { findings: byFeature.get(id)!, installed }));
 }
