@@ -2,6 +2,7 @@ import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
 import { countsIn } from '../model/minimums.js';
 import type { Comparison, Direction, Finding, InheritedCause, Report, Support } from '../model/types.js';
+import { audienceLabel } from './coverage.js';
 import { remedyLines } from './remedies.js';
 
 export const COMPARISON_MARKER = '<!-- browser-requirements:comparison -->';
@@ -55,6 +56,14 @@ function datasetNote(c: Comparison): string | null {
   return `Note: the reports use different datasets (BCD ${b['browser-compat-data']} → ${h['browser-compat-data']}); some differences may come from the data.`;
 }
 
+/** `−1.90% of global usage (94.21% → 92.31%)`, or null without comparable coverage (spec 005, R4). */
+function impactText(c: Comparison): string | null {
+  const cov = c.coverage;
+  if (!cov) return null;
+  const sign = cov.change > 0 ? '+' : cov.change < 0 ? '−' : '±';
+  return `${sign}${Math.abs(cov.change).toFixed(2)}% of ${audienceLabel(cov, false)} (${cov.base.toFixed(2)}% → ${cov.head.toFixed(2)}%)`;
+}
+
 /** One bullet per feature that raises a minimum, with its remedy (spec 004), first browser that needs it. */
 function fixLines(raised: readonly Comparison['browsers'][number][]): string[] {
   const seen = new Set<string>();
@@ -86,6 +95,8 @@ export function comparisonToMarkdown(c: Comparison): string {
     const arrow = b.direction === 'raised' ? '⬆️' : '⬇️';
     lines.push(`| ${browserName(b.browser)} | ${formatSupport(b.base)} | ${arrow} **${formatSupport(b.head)}** | ${rowCause(b, code)} |`);
   }
+  const impact = impactText(c);
+  if (impact) lines.push('', `**Estimated impact:** ${impact}`);
   const fixes = fixLines(raised);
   if (fixes.length > 0) lines.push('', '**How to fix**', '', ...fixes);
   const note = datasetNote(c);
@@ -102,6 +113,8 @@ export function comparisonToText(c: Comparison): string {
   const lines = c.browsers
     .filter((b) => b.direction !== 'unchanged')
     .map((b) => `${browserName(b.browser)} ${formatSupport(b.base)} → ${formatSupport(b.head)} (${b.direction}${b.direction === 'lowered' ? ': ' : ' by '}${rowCause(b, (s) => s)})`);
+  const impact = impactText(c);
+  if (impact) lines.push(`Estimated impact: ${impact}`);
   const note = datasetNote(c);
   if (note) lines.push(note);
   for (const warning of c.warnings ?? []) lines.push(`Note: ${warning}`);

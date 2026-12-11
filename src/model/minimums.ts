@@ -1,4 +1,4 @@
-import type { BrowserId, BrowserMinimum, Feature, FeatureId, Finding, Inherited, InheritedPackage, Manifest, NextFeature, PackageRef, Support } from './types.js';
+import type { BrowserId, BrowserMinimum, Feature, FeatureId, Finding, Inherited, InheritedPackage, Manifest, NextFeature, PackageRef, Report, Support } from './types.js';
 import { compareSupport, maxSupport } from './version.js';
 
 const NEXT_LIMIT = 5;
@@ -128,4 +128,30 @@ function addCouldRise(row: BrowserMinimum, probable: readonly FeatureId[], brows
     if (!best || compareSupport(version, best.version) > 0) best = { version, feature: id };
   }
   if (best && (row.minimum === null || compareSupport(best.version, row.minimum) > 0)) row.couldRiseTo = best;
+}
+
+/**
+ * A browser's minimum from the report's counting features minus `excluded`, plus the inherited manifests
+ * (their code is not the project's to change). Unknown support anywhere stays unknown. Used for the minimum
+ * after fixes (spec 004, R7) and coverage recoveries (spec 005, R3).
+ */
+export function minimumWithout(
+  report: Pick<Report, 'findings' | 'options' | 'inherited'>,
+  browser: BrowserId,
+  excluded: ReadonlySet<FeatureId>,
+  supportOf: (id: FeatureId) => Support | undefined,
+): { minimum: Support | null; limitedBy: FeatureId[] } {
+  const contributions: { feature: FeatureId; support: Support }[] = [];
+  for (const id of new Set(report.findings.filter(countsIn(report)).map((f) => f.feature))) {
+    if (!excluded.has(id)) contributions.push({ feature: id, support: supportOf(id) ?? 'unknown' });
+  }
+  if (report.inherited?.status === 'read') {
+    for (const p of report.inherited.packages) {
+      const minimum = p.used === 'manifest' && Object.hasOwn(p.browsers, browser) ? p.browsers[browser] : null;
+      if (minimum != null) for (const feature of p.limitedBy[browser] ?? []) contributions.push({ feature, support: minimum });
+    }
+  }
+  const minimum = maxSupport(contributions.map((c) => c.support));
+  const limitedBy = minimum === null ? [] : [...new Set(contributions.filter((c) => compareSupport(c.support, minimum) === 0).map((c) => c.feature))].sort();
+  return { minimum, limitedBy };
 }

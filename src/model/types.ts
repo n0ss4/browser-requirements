@@ -146,6 +146,8 @@ export interface Report {
   unmapped: UnmappedFile[];
   /** One per distinct counting feature, sorted by feature (1.4.0, spec 004). */
   remedies?: Remedy[];
+  /** The share of an audience the minimums cover (1.5.0, spec 005). */
+  coverage?: Coverage;
   /** Choices that change the minimums. */
   options: ReportOptions;
   /** Compatibility manifests inherited from dependencies (M4, FR-015). */
@@ -248,6 +250,8 @@ export interface Comparison {
   errors: string[];
   /** Non-fatal differences between the reports, e.g. different options. */
   warnings?: string[];
+  /** Coverage of both reports for the same audience and data (1.5.0, spec 005). `change` = head − base. */
+  coverage?: { audience: Audience; data: string; base: number; head: number; change: number };
 }
 
 export interface InheritedCause {
@@ -301,6 +305,8 @@ export interface Config {
   next?: NextOptions;
   /** Where the runtime guard's files are, relative to the configuration file (spec 003). */
   guard?: GuardPaths;
+  /** Audience for coverage: `global`, a country code, or a statistics file relative to the config (spec 005). */
+  usage?: string;
 }
 
 /** `guard` in the configuration file (spec 003, contracts/cli.md). */
@@ -322,7 +328,28 @@ export interface NextOptions {
   guard?: 'write' | 'check' | false;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.4.0';
+export const REPORT_SCHEMA_VERSION = '1.5.0';
+
+/** Who coverage is computed for (spec 005, research R1). */
+export interface Audience {
+  kind: 'global' | 'region' | 'file';
+  /** `global`, a country code (`ES`), or the statistics file's path relative to the root. */
+  name: string;
+}
+
+/** The share of an audience the minimums cover (spec 005, data-model.md). Percentages, 2 decimals. */
+export interface Coverage {
+  audience: Audience;
+  /** `caniuse-lite <version>`, or `file` for a statistics file. */
+  data: string;
+  covered: number;
+  notCovered: number;
+  unknown: number;
+  /** Browsers that leave users out, largest first. */
+  browsers: { browser: BrowserId; notCovered: number }[];
+  /** Features whose removal alone would recover users, largest first. */
+  recoveries: { feature: FeatureId; share: number; kind?: Remedy['kind']; confidence?: Remedy['confidence'] }[];
+}
 
 /** How to remove a feature from the requirements (spec 004, data-model.md). */
 export interface Remedy {

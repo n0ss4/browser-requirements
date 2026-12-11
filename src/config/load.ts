@@ -11,7 +11,7 @@ export class ConfigError extends Error {
 }
 
 const FEATURE_PATTERN = /^(javascript|api)\.[A-Za-z0-9_.$-]+$/;
-const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies', 'next', 'guard']);
+const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies', 'next', 'guard', 'usage']);
 const NEXT_KEYS = new Set(['summary', 'check', 'report', 'adapter', 'guard']);
 const GUARD_KEYS = new Set(['data', 'script']);
 const REPORT_KEYS = new Set(['json', 'text', 'markdown']);
@@ -51,6 +51,10 @@ export function validateConfig(value: unknown, source = 'configuration'): Config
     if (raw[key] === undefined) continue;
     if (typeof raw[key] !== 'boolean') throw new ConfigError(`${source}: "${key}" must be true or false`);
     config[key] = raw[key];
+  }
+  if (raw.usage !== undefined) {
+    if (typeof raw.usage !== 'string' || raw.usage.trim() === '') throw new ConfigError(`${source}: "usage" must be "global", a country code or a statistics file`);
+    config.usage = raw.usage;
   }
   if (raw.next !== undefined) config.next = validateNext(raw.next, `${source}: "next"`);
   if (raw.guard !== undefined) config.guard = validateGuard(raw.guard, `${source}: "guard"`);

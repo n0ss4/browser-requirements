@@ -33,6 +33,7 @@ browser-requirements analyze [paths...] [options]
 | `--include-polyfilled` | off | Count features covered by a recognized polyfill |
 | `--no-inherit` | inherit on | Don't merge the [compatibility manifests](manifests.md) of your dependencies |
 | `--inherit-dev-dependencies` | off | Also follow `devDependencies` when inheriting manifests |
+| `--usage <audience>` | config `usage`, then `global` | Who [coverage](reading-the-report.md#coverage) is computed for: `global`, a country code (`ES`), or a [browserslist statistics file](reading-the-report.md#coverage) |
 | `--details` | off | Text only: next limiting features, polyfills, inherited packages and every finding |
 
 Examples:
@@ -47,6 +48,7 @@ browser-requirements analyze src --format json --output report.json
 browser-requirements analyze dist --kind output                  # what ships
 browser-requirements analyze src --no-inherit                    # your code only, without dependencies' manifests
 browser-requirements analyze dist --kind output --format summary # one line, for build logs
+browser-requirements analyze src --usage browserslist-stats.json # coverage of your own users
 ```
 
 ### One-line summary

@@ -12,6 +12,7 @@
     "includePolyfilled": { "type": "boolean", "default": false, "description": "Count features covered by a recognized polyfill toward the minimums (1.1.0)" },
     "inherit": { "type": "boolean", "default": true, "description": "Merge compatibility manifests published by dependencies (1.2.0, FR-015)" },
     "inheritDevDependencies": { "type": "boolean", "default": false, "description": "Also follow devDependencies of the analysed package when inheriting (1.2.0)" },
+    "usage": { "type": "string", "minLength": 1, "default": "global", "description": "Audience for coverage: \"global\", a country code such as \"ES\", or a browserslist statistics file relative to this file (spec 005)" },
     "next": {
       "type": "object", "additionalProperties": false,
       "description": "Options of the Next.js adapter (browser-requirements/next), which Next.js loads by path (spec 002)",

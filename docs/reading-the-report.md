@@ -114,6 +114,32 @@ A polyfill for this feature is in your code or bundle (core-js, an es-shims pack
 the feature everywhere in the analysis. `--include-polyfilled` counts them anyway. See
 [Analysing your build](build-output.md#polyfills).
 
+### Coverage
+
+Under the Baseline line, the share of users the minimums leave in:
+
+```text
+Covers 94.16% of global usage (caniuse-lite 1.0.30001830)
+  Left out: Chrome 1.55%, Safari on iOS 0.84%, Safari 0.80%
+  Most users recovered by: Document.startViewTransition 0.97% (guard, certain), Object.groupBy 0.35% (polyfill, certain)
+  Unknown: 2.03% (browsers without data)
+```
+
+- **Audience**: global usage by default, from the usage data browserslist installs (its version is shown,
+  so a result can be reproduced). `--usage ES` (or config `usage`) uses a country. For your own users, pass a
+  statistics file in [browserslist's format](https://github.com/browserslist/browserslist#custom-usage-data),
+  `{ "safari": { "17.0": 3.5, "16.6": 1.2 }, … }`, which exporters such as browserslist-ga produce from your
+  analytics. Shares are of the file's total.
+- **Left out**: the share of each browser below its minimum (largest first).
+- **Most users recovered by**: the features whose removal alone would recover the most users, with their
+  [fix](#fixes). Removing one can reveal the next: the list doesn't add up.
+- **Unknown**: browsers the tool has no data for (Opera Mini, UC Browser, …) and browsers outside the report.
+  Never counted as covered.
+
+The [one-line summary](cli.md#one-line-summary) ends with the share, and a
+[pull request comment](ci.md) adds the estimated impact of the change, when both reports used the same
+audience.
+
 ### Fixes
 
 When a feature makes a target fail, `check` says how to remove it. `analyze --details` lists the same for
@@ -162,7 +188,7 @@ Abridged example:
 
 ```json
 {
-  "schemaVersion": "1.4.0",
+  "schemaVersion": "1.5.0",
   "tool": { "name": "browser-requirements", "version": "0.3.0" },
   "analyzed": { "kind": "source", "root": ".", "files": 3 },
   "datasets": { "browser-compat-data": "8.1.12", "web-features": "3.49.0", "core-js-compat": "3.51.0" },
@@ -221,6 +247,7 @@ Abridged example:
 | `polyfills[]` | One entry per polyfilled feature: `via` (`package` or `pattern`), `package`, and `location`. |
 | `unmapped[]` | Build files without a usable source map, with `reason` and `detail`. |
 | `options` | Choices that change the minimums (`includePolyfilled`, `inheritDevDependencies`). |
+| `coverage` | Since 1.5.0: `audience` (`kind`: `global`, `region` or `file`, and `name`), `data` (the usage data version, or `file`), `covered`, `notCovered` and `unknown` (percent, 2 decimals, summing to 100), `browsers` (`browser`, `notCovered`) and `recoveries` (`feature`, `share`, and the fix's `kind` and `confidence`). See [Coverage](#coverage). |
 | `remedies[]` | Since 1.4.0: one per feature that counts, sorted. `kind` (`polyfill`, `transpile`, `guard`), `confidence` (`certain`, `likely`), and per kind `polyfill` (`module`, `import`, `packages`, `installed`), `transpile` (`by`: `transpiler` or `bundler`, `note`) or `guard` (`reason`: `no-polyfill` or `not-lowerable`); `example` (a feature-detection test), `inProject`, `dependencies`, and `equivalent` (`before`, `after`, `condition`). See [Fixes](#fixes). |
 | `inherited` | Dependencies' manifests: `status` (`read`, `disabled`, `no-package-json`, `not-installed`), `packages` (each with its manifest path, `used`: `manifest` or `analysis`, its minimums, `limitedBy`, `missingBrowsers`, `datasets`, and `disagreements` when a bundled package's analysis differs from its manifest: `analysis-higher` or `analysis-lower`), `withoutManifest`, `invalid` (with the `reason`) and `missing`. |
 

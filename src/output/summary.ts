@@ -1,6 +1,7 @@
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
 import type { Remedy, Report, Support, TargetCheck } from '../model/types.js';
+import { audienceLabel } from './coverage.js';
 import { styler } from './style.js';
 
 export interface SummaryOptions {
@@ -47,8 +48,9 @@ export function reportToSummary(report: Report, options: SummaryOptions = {}): s
   const baseline = status === false ? 'Not Baseline' : `Baseline${year ? ` ${year}` : ''}`;
   const features = limitingFeatures(report);
   const limited = features.length === 0 ? '' : ` · limited by ${features.slice(0, MAX_FEATURES).join(', ')}${features.length > MAX_FEATURES ? ` (+${features.length - MAX_FEATURES} more)` : ''}`;
+  const covers = report.coverage ? ` · ${report.coverage.covered.toFixed(1)}% of ${audienceLabel(report.coverage, false)}` : '';
   const mark = warnings.length > 0 ? s('yellow', '⚠') : s('green', '✓');
-  const lines = [`${mark} ${s('bold', 'Runs on')} ${browsers} ${s('dim', `(${baseline}${limited})`)}`];
+  const lines = [`${mark} ${s('bold', 'Runs on')} ${browsers} ${s('dim', `(${baseline}${limited}${covers})`)}`];
   if (warnings.length > 0) lines.push(s('yellow', `  ⚠ ${warnings.join(' · ')}`));
   return `${lines.join('\n')}\n`;
 }

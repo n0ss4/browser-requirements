@@ -30,15 +30,36 @@ describe('CLI compare (US2-1..3, quickstart Scenario 4)', () => {
     expect(safari.cause[0].remedy).toMatchObject({ kind: 'polyfill', confidence: 'certain' });
   });
 
+  it('estimates the impact on users (spec 005)', () => {
+    const json = JSON.parse(run(['compare', base, head, '--format', 'json']).stdout);
+    expect(json.coverage).toMatchObject({ audience: { kind: 'global', name: 'global' } });
+    expect(json.coverage.change).toBeLessThanOrEqual(0); // global data changes with caniuse-lite; the sign cannot be positive
+    expect(json.coverage.change).toBe(Math.round((json.coverage.head - json.coverage.base) * 100) / 100);
+    expect(run(['compare', base, head, '--format', 'markdown']).stdout).toMatch(/\*\*Estimated impact:\*\* [−±]\d+\.\d\d% of global usage \(\d+\.\d\d% → \d+\.\d\d%\)/);
+    expect(run(['compare', base, head]).stdout).toMatch(/Estimated impact: [−±]/);
+  });
+
+  it('gives no impact, with a note, for different audiences', () => {
+    const other = JSON.parse(fs.readFileSync(head, 'utf8'));
+    other.coverage.audience = { kind: 'region', name: 'ES' };
+    const otherHead = path.join(tmp, 'head-es.json');
+    fs.writeFileSync(otherHead, JSON.stringify(other));
+    const json = JSON.parse(run(['compare', base, otherHead, '--format', 'json']).stdout);
+    expect(json.coverage).toBeUndefined();
+    expect(json.warnings.join('\n')).toContain('different audiences');
+  });
+
   it('compares with a 1.3.0 base report, which has no remedies', () => {
     const old = JSON.parse(fs.readFileSync(base, 'utf8'));
     delete old.remedies;
+    delete old.coverage;
     old.schemaVersion = '1.3.0';
     const oldBase = path.join(tmp, 'base-1.3.json');
     fs.writeFileSync(oldBase, JSON.stringify(old));
     const { code, stdout } = run(['compare', oldBase, head, '--format', 'markdown']);
     expect(code).toBe(0);
     expect(stdout).toContain('**How to fix**');
+    expect(stdout).not.toContain('Estimated impact');
   });
 
   it('prints nothing when comparing a report with itself', () => {

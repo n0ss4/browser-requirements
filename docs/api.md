@@ -141,6 +141,22 @@ if (!check.met) {
 `check.unknown` lists target browsers without data, which are never counted as met. Each violation has
 `afterFixes` (`{ minimum, limitedBy, met }`): the minimum left if every certain polyfill were added.
 
+## `loadUsage(audience, { root }): Usage` and `computeCoverage(report, usage): Coverage`
+
+The share of an audience the minimums cover ([Coverage](reading-the-report.md#coverage)). `analyze` already
+puts it in `report.coverage` (option `usage`); use these for another audience without re-analysing.
+
+```ts
+import { analyze, computeCoverage, loadUsage } from 'browser-requirements';
+
+const report = await analyze({ paths: ['dist'], kind: 'output' });
+for (const country of ['ES', 'US', 'JP']) {
+  console.log(country, computeCoverage(report, loadUsage(country, { root: process.cwd() })).covered);
+}
+```
+
+`loadUsage` throws `ConfigError` for an unknown country or an unreadable statistics file.
+
 ## `remedyFor(feature, context): Remedy` and `remediesFor(findings, coreJsInstalled): Remedy[]`
 
 How to remove a feature from the requirements: the polyfill to import, whether it can be transpiled, or how
@@ -223,9 +239,9 @@ import type {
   Report, Finding, BrowserMinimum, Comparison, TargetSet, TargetCheck, Config,
   Origin, Polyfill, UnmappedFile, Manifest, Inherited, InheritedPackage, BrowserId, FeatureId, Support, Version,
   OutputUnit, BuildInfo, BuildTool, ExcludedOutput, AnalyzeOptions, AnalyzeOutputOptions,
-  GuardData, GuardBrowser, GuardFeature, GuardPaths, Remedy, AfterFixes,
+  GuardData, GuardBrowser, GuardFeature, GuardPaths, Remedy, AfterFixes, Coverage, Audience, Usage,
 } from 'browser-requirements';
-import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.4.0', '1.0.0', '1.0.0'
+import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.5.0', '1.0.0', '1.0.0'
 ```
 
 The JSON schemas are exported too, for validating reports in other tools:

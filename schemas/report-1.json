@@ -115,9 +115,41 @@
     "remedies": {
       "description": "1.4.0: how to remove each counting feature from the requirements, sorted by feature (spec 004)",
       "type": "array", "items": { "$ref": "#/$defs/remedy" }
-    }
+    },
+    "coverage": { "description": "1.5.0: the share of an audience the minimums cover (spec 005)", "$ref": "#/$defs/coverage" }
   },
   "$defs": {
+    "audience": {
+      "type": "object", "required": ["kind", "name"], "additionalProperties": false,
+      "properties": { "kind": { "enum": ["global", "region", "file"] }, "name": { "type": "string" } }
+    },
+    "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+    "coverage": {
+      "type": "object", "required": ["audience", "data", "covered", "notCovered", "unknown", "browsers", "recoveries"], "additionalProperties": false,
+      "properties": {
+        "audience": { "$ref": "#/$defs/audience" },
+        "data": { "type": "string" },
+        "covered": { "$ref": "#/$defs/percent" },
+        "notCovered": { "$ref": "#/$defs/percent" },
+        "unknown": { "$ref": "#/$defs/percent" },
+        "browsers": {
+          "type": "array",
+          "items": { "type": "object", "required": ["browser", "notCovered"], "additionalProperties": false, "properties": { "browser": { "type": "string" }, "notCovered": { "$ref": "#/$defs/percent" } } }
+        },
+        "recoveries": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["feature", "share"], "additionalProperties": false,
+            "properties": {
+              "feature": { "$ref": "#/$defs/featureId" },
+              "share": { "$ref": "#/$defs/percent" },
+              "kind": { "enum": ["polyfill", "transpile", "guard"] },
+              "confidence": { "enum": ["certain", "likely"] }
+            }
+          }
+        }
+      }
+    },
     "remedy": {
       "type": "object", "required": ["feature", "kind", "confidence", "inProject", "dependencies"], "additionalProperties": false,
       "properties": {
