@@ -10,7 +10,7 @@ import { compare, reportErrors } from '../model/compare.js';
 import { createGuardData } from '../model/guard.js';
 import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
-import type { Report } from '../model/types.js';
+import type { CssMode, Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
 import { checkGuardFiles, guardFiles, guardJson, writeGuardFiles } from '../output/guard-files.js';
 import { formatReport } from '../output/index.js';
@@ -57,6 +57,7 @@ interface AnalyzeFlags {
   includePolyfilled?: boolean;
   inheritDevDependencies?: boolean;
   usage?: string;
+  css?: CssMode;
 }
 
 /** `--no-inherit` gives false; absent gives undefined so the config applies. */
@@ -82,7 +83,8 @@ function analyzeOptions(command: Command, withFormat: string[]): Command {
     .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
     .option('--no-inherit', "do not merge compatibility manifests published by dependencies")
     .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests')
-    .option('--usage <audience>', 'audience for coverage: global, a country code (ES) or a browserslist stats file (default: config usage, then global)');
+    .option('--usage <audience>', 'audience for coverage: global, a country code (ES) or a browserslist stats file (default: config usage, then global)')
+    .addOption(new Option('--css <mode>', 'stylesheets: report (own minimums), count (like any feature) or off (default: config css, then report)').choices(['report', 'count', 'off']));
 }
 
 analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json', 'summary']).action(
@@ -98,6 +100,7 @@ analyzeOptions(program.command('analyze').description('Compute the minimum brows
       inherit: inheritFlag(command),
       inheritDevDependencies: opts.inheritDevDependencies,
       usage: opts.usage,
+      css: opts.css,
     });
     const color = !opts.output && opts.format !== 'json' && shouldColor();
     write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
@@ -140,6 +143,7 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
       inherit: inheritFlag(command),
       inheritDevDependencies: opts.inheritDevDependencies,
       usage: opts.usage,
+      css: opts.css,
     });
     const check = checkTargets(report, targets);
     if (opts.format === 'json') {

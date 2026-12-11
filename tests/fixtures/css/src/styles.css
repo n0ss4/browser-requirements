@@ -1,0 +1,25 @@
+.card:has(> img) {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  & .title { color: color-mix(in srgb, red 40%, blue); }
+  .body { height: 100dvh; }
+}
+@container sidebar (min-width: 400px) {
+  .menu { inline-size: clamp(10rem, 50cqi, 30rem); }
+}
+@media (width >= 600px) and (prefers-color-scheme: dark) {
+  dialog::backdrop { background: black; }
+}
+@supports (text-wrap: balance) {
+  h1 { text-wrap: balance; }
+}
+@supports not (display: grid) {
+  .grid { float: left; }
+}
+/* look-alikes: :has() color-mix() 100dvh */
+.quote::before { content: ":has(.x) color-mix()"; --aspect-ratio: 2; }
+.legacy { -webkit-backdrop-filter: blur(2px); }
+.ok {
+  /* browser-requirements-ignore css.properties.inset -- the overlay falls back to top/left */
+  inset: 0;
+}

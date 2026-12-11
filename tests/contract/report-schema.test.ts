@@ -25,7 +25,7 @@ describe('report contract (FR-016, FR-019)', () => {
 
   it('reports carry one remedy per counting feature, of every kind, valid against the schema (1.4.0, spec 004)', async () => {
     const report = await analyze({ paths: ['.'], root: FIXTURES, ignore: ['bad-config'] });
-    const counting = new Set(report.findings.filter((f) => f.confidence === 'certain' && !f.guarded && !f.suppressed && !f.polyfilled).map((f) => f.feature));
+    const counting = new Set(report.findings.filter((f) => f.confidence === 'certain' && !f.guarded && !f.suppressed && !f.polyfilled && !f.feature.startsWith('css.')).map((f) => f.feature));
     expect(report.remedies?.map((r) => r.feature)).toEqual([...counting].sort());
     expect(new Set(report.remedies?.map((r) => r.kind))).toEqual(new Set(['polyfill', 'transpile', 'guard']));
     expect(validate(JSON.parse(formatReport(report, 'json')))).toBe(true);
@@ -38,10 +38,10 @@ describe('report contract (FR-016, FR-019)', () => {
     expect(a).toBe(b);
   });
 
-  it('build-output reports of the ship fixture validate (schema 1.5.0)', async () => {
+  it('build-output reports of the ship fixture validate (schema 1.6.0)', async () => {
     for (const dir of ['ship/dist', 'ship/dist-unmapped', 'ship/dist-webpack']) {
       const json = JSON.parse(formatReport(await analyze({ paths: [dir], root: FIXTURES, kind: 'output' }), 'json'));
-      expect(json.schemaVersion).toBe('1.5.0');
+      expect(json.schemaVersion).toBe('1.6.0');
       const valid = validate(json);
       expect(validate.errors ?? []).toEqual([]);
       expect(valid).toBe(true);

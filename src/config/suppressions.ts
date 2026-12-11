@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { ParsedFile } from '../analysis/parse.js';
+import type { CommentSource } from '../analysis/css.js';
 import { globToRegExp } from '../analysis/files.js';
 import type { ConfigSuppression, Finding, SuppressionSummary } from '../model/types.js';
 import { ConfigError, assertKnownFeature } from './load.js';
@@ -14,7 +14,7 @@ export type InlineSuppressions = Map<number, Map<string, string>>;
  * Parses `// browser-requirements-ignore <feature-id> -- <reason>` comments (research R14).
  * Each applies to the line after the comment. Throws ConfigError when the reason or a known id is missing.
  */
-export function parseInlineSuppressions(file: string, parsed: ParsedFile): InlineSuppressions {
+export function parseInlineSuppressions(file: string, parsed: CommentSource): InlineSuppressions {
   const result: InlineSuppressions = new Map();
   for (const comment of parsed.comments) {
     const directive = DIRECTIVE.exec(comment.value);

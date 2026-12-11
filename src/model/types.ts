@@ -148,6 +148,8 @@ export interface Report {
   remedies?: Remedy[];
   /** The share of an audience the minimums cover (1.5.0, spec 005). */
   coverage?: Coverage;
+  /** Minimums of the stylesheets, in `css: "report"` mode when there are CSS findings (1.6.0). */
+  styles?: Styles;
   /** Choices that change the minimums. */
   options: ReportOptions;
   /** Compatibility manifests inherited from dependencies (M4, FR-015). */
@@ -175,6 +177,16 @@ export interface ReportOptions {
   includePolyfilled: boolean;
   /** devDependencies were followed when inheriting manifests (1.2.0). */
   inheritDevDependencies: boolean;
+  /** CSS findings count toward the minimums (`count`) or only toward `styles` (`report`, default) (1.6.0). */
+  css?: CssMode;
+}
+
+/** How stylesheets are analysed (spec 006 FR-004). */
+export type CssMode = 'report' | 'count' | 'off';
+
+/** Minimums of the CSS findings alone, when they don't count (spec 006, report 1.6.0). */
+export interface Styles {
+  browsers: BrowserMinimum[];
 }
 
 /** One browser of a compatibility manifest (M4, contracts/manifest-spec.md). */
@@ -307,6 +319,8 @@ export interface Config {
   guard?: GuardPaths;
   /** Audience for coverage: `global`, a country code, or a statistics file relative to the config (spec 005). */
   usage?: string;
+  /** How stylesheets are analysed: `report` (default), `count` or `off` (spec 006). */
+  css?: CssMode;
 }
 
 /** `guard` in the configuration file (spec 003, contracts/cli.md). */
@@ -328,7 +342,7 @@ export interface NextOptions {
   guard?: 'write' | 'check' | false;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.5.0';
+export const REPORT_SCHEMA_VERSION = '1.6.0';
 
 /** Who coverage is computed for (spec 005, research R1). */
 export interface Audience {
@@ -368,7 +382,8 @@ export interface Remedy {
     installed: boolean;
   };
   transpile?: { by: 'transpiler' | 'bundler'; note?: string };
-  guard?: { reason: 'no-polyfill' | 'not-lowerable' };
+  /** CSS (spec 006): `css-fallback` can be detected with `@supports`; `css-undetectable` cannot. */
+  guard?: { reason: 'no-polyfill' | 'not-lowerable' | 'css-fallback' | 'css-undetectable' };
   /** A feature-detection test the analysis recognises as a guard (research R6). */
   example?: string;
   /** Some counting finding is in the project's own code. */
@@ -386,7 +401,7 @@ export interface AfterFixes {
   met: boolean;
 }
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
-export const GUARD_SCHEMA_VERSION = '1.0.0';
+export const GUARD_SCHEMA_VERSION = '1.1.0';
 
 /** One browser of the guard data file (spec 003, data-model.md). Equal to the report's row. */
 export interface GuardBrowser {
@@ -398,7 +413,8 @@ export interface GuardBrowser {
 
 /** A limiting feature of the guard data file (research R4). */
 export interface GuardFeature {
-  kind: 'syntax' | 'builtin' | 'api';
+  /** `css` (1.1.0): a stylesheet feature, counted with `css: "count"`; never probed, the version decides. */
+  kind: 'syntax' | 'builtin' | 'api' | 'css';
   /** Non-empty property path from the global object; absent when the feature cannot be tested safely. */
   probe?: string[];
 }

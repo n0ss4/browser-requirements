@@ -54,7 +54,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["syntax", "builtin", "api"] },
+        "kind": { "enum": ["syntax", "builtin", "api", "css"], "description": "css: 1.1.0 (spec 006)" },
         "probe": {
           "description": "Property path from the global object; the feature is present when every link exists. Absent when the feature cannot be tested safely.",
           "type": "array",

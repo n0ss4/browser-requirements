@@ -33,6 +33,7 @@ browser-requirements analyze [paths...] [options]
 | `--include-polyfilled` | off | Count features covered by a recognized polyfill |
 | `--no-inherit` | inherit on | Don't merge the [compatibility manifests](manifests.md) of your dependencies |
 | `--inherit-dev-dependencies` | off | Also follow `devDependencies` when inheriting manifests |
+| `--css <report\|count\|off>` | config `css`, then `report` | [Stylesheets](css.md): own minimums, counted like any feature, or not analysed |
 | `--usage <audience>` | config `usage`, then `global` | Who [coverage](reading-the-report.md#coverage) is computed for: `global`, a country code (`ES`), or a [browserslist statistics file](reading-the-report.md#coverage) |
 | `--details` | off | Text only: next limiting features, polyfills, inherited packages and every finding |
 

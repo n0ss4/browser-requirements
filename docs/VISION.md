@@ -158,6 +158,10 @@ Trend lines over the project's history show when and why the requirements moved.
 
 ## 7. Beyond JavaScript
 
+> **CSS built in spec 006, for the next release.** See [Stylesheets](css.md): CSS features with their own
+> minimums by default, because unsupported styles degrade instead of breaking; `css: "count"` counts them.
+> HTML (`<dialog>`, `popover`) is not built yet.
+
 The same model (feature → per-browser minimum → limiting feature → location) applies to CSS
 (`:has()`, container queries, nesting) and HTML (`<dialog>`, `popover`). MDN browser-compat-data and
 web-features already cover both, so the report format and the manifest are designed to include them

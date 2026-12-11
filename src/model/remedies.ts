@@ -1,3 +1,4 @@
+import { CSS_UNIT_GROUPS } from '../data/css.js';
 import { byId } from '../data/features.js';
 import { coreJsEntryFor, coreJsModulesFor, reviewedPackagesFor } from '../data/polyfills.js';
 import { NOT_GLOBAL, OWNER_ALIAS } from '../data/probes.js';
@@ -37,6 +38,7 @@ export function remedyFor(id: FeatureId, context: RemedyContext): Remedy {
     inProject: context.findings.some((f) => f.origin.type === 'project'),
     dependencies: [...new Set(context.findings.flatMap((f) => (f.origin.type === 'dependency' ? [f.origin.package] : [])))].sort(),
   };
+  if (id.startsWith('css.')) return cssRemedy(id, feature?.name ?? id, where);
   const example = guardExample(feature);
   const extra = { ...(example ? { example } : {}), ...where, ...(EQUIVALENTS[id] ? { equivalent: { ...EQUIVALENTS[id] } } : {}) };
 
@@ -56,6 +58,32 @@ export function remedyFor(id: FeatureId, context: RemedyContext): Remedy {
     return { feature: id, kind: 'polyfill', confidence: 'likely', polyfill: { import: `import '${packages[0]}';`, packages, installed: false }, ...extra };
   }
   return { feature: id, kind: 'guard', confidence: 'certain', guard: { reason: 'no-polyfill' }, ...extra };
+}
+
+/** Pseudo-classes and pseudo-elements that take arguments: `selector(:has(…))`, not `selector(:has)`. */
+const FUNCTIONAL_PSEUDO = new Set(['has', 'is', 'where', 'not', 'dir', 'lang', 'host', 'host-context', 'nth-child', 'nth-last-child', 'nth-of-type', 'nth-last-of-type', 'part', 'slotted', 'state', 'highlight', 'cue', 'view-transition-group', 'view-transition-image-pair', 'view-transition-old', 'view-transition-new', 'active-view-transition-type']);
+
+/**
+ * Fix for a CSS feature (spec 006 research R6): nesting is transpilable; properties, keyword values,
+ * selectors, functions and units can get an `@supports` fallback; at-rules and media features cannot be
+ * detected, so the target or the degradation is the choice.
+ */
+function cssRemedy(id: FeatureId, name: string, where: { inProject: boolean; dependencies: string[] }): Remedy {
+  if (id === 'css.selectors.nesting') {
+    return { feature: id, kind: 'transpile', confidence: 'likely', transpile: { by: 'transpiler', note: "Lightning CSS, postcss-nesting or the bundler's CSS targets lower it" }, ...where };
+  }
+  const parts = id.split('.');
+  let example: string | undefined;
+  if (parts[1] === 'properties') example = parts.length === 4 ? `@supports (${parts[2]}: ${parts[3]})` : `@supports (${parts[2]}: …)`;
+  else if (parts[1] === 'selectors') example = `@supports selector(${name}${FUNCTIONAL_PSEUDO.has(parts[2]!) ? '(…)' : ''})`;
+  else if (parts[1] === 'types' && name.endsWith('()')) example = `@supports (<property>: ${name.slice(0, -2)}(…))`;
+  else if (id.startsWith('css.types.length.')) {
+    const unit = CSS_UNIT_GROUPS[parts[3]!]?.units[0] ?? parts[3];
+    example = `@supports (height: 1${unit})`;
+  }
+  return example
+    ? { feature: id, kind: 'guard', confidence: 'certain', guard: { reason: 'css-fallback' }, example, ...where }
+    : { feature: id, kind: 'guard', confidence: 'certain', guard: { reason: 'css-undetectable' }, ...where };
 }
 
 /** One remedy per distinct feature of `findings`, sorted by feature. */
