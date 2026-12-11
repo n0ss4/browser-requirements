@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { FIXTURES } from '../helpers.js';
 import { run } from './cli.js';
 
-const DIR = path.join(FIXTURES, 'coverage');
+const DIR = path.join(FIXTURES, 'audience');
 
 describe('coverage of an audience (spec 005, contracts/output.md)', () => {
   // stats.json: Safari 18.0 60%, 17.0 25%, 15.6 10%, Opera Mini 5%. The code needs Safari 17.4 (groupBy).

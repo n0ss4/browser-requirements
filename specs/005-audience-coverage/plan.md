@@ -56,7 +56,7 @@ src/config/load.ts, schemas/config-1.json   # usage key
 src/bin/cli.ts            # --usage on analyze, check, guard? (analyze, check only)
 src/output/text.ts, summary.ts, markdown.ts
 schemas/report-1.json, schemas/comparison-1.json
-tests/unit/coverage.test.ts, tests/integration/cli-coverage.test.ts, tests/fixtures/coverage/
+tests/unit/coverage.test.ts, tests/integration/cli-coverage.test.ts, tests/fixtures/audience/
 ```
 
 ## Complexity Tracking

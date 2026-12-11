@@ -21,7 +21,7 @@ statistics files.
 
 ## Phase 2: User Story 1 - Coverage (P1) 🎯 MVP
 
-- [X] T006 [US1] Fixture tests/fixtures/coverage/ (code needing Safari 16 and more; stats.json) and tests/integration/cli-coverage.test.ts: text lines per contract, JSON `coverage`, `--usage` region and errors (exit 2), default global label
+- [X] T006 [US1] Fixture tests/fixtures/audience/ (code needing Safari 16 and more; stats.json) and tests/integration/cli-coverage.test.ts: text lines per contract, JSON `coverage`, `--usage` region and errors (exit 2), default global label
 - [X] T007 [US1] src/analysis/analyze.ts option `usage` → `report.coverage`; src/bin/cli.ts `--usage` for analyze and check (usage errors exit 2)
 - [X] T008 [US1] src/output/text.ts coverage lines; src/output/summary.ts share
 
