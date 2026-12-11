@@ -18,7 +18,8 @@ export interface LoadedMap {
 export type MapResult = { map: LoadedMap } | { unmapped: UnmappedFile };
 
 // The last sourceMappingURL comment wins (bundlers may concatenate files that carry their own).
-const URL_COMMENT = /\/\/[#@][ \t]+sourceMappingURL=([^\s'"]+)[ \t]*$/gm;
+// JavaScript uses `//# …`, CSS `/*# … */` (spec 006 research R5).
+const URL_COMMENT = /(?:\/\/[#@][ \t]+sourceMappingURL=([^\s'"]+)[ \t]*$|\/\*[#@][ \t]+sourceMappingURL=([^\s'"*]+)[ \t]*\*\/)/gm;
 const DATA_URL = /^data:application\/json(?:;charset=[^;,]+)?;base64,(.*)$/i;
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
@@ -27,7 +28,7 @@ const relativeTo = (root: string, absolute: string) => toPosix(path.relative(roo
 
 function lastMappingUrl(code: string): string | undefined {
   let url: string | undefined;
-  for (const match of code.matchAll(URL_COMMENT)) url = match[1];
+  for (const match of code.matchAll(URL_COMMENT)) url = match[1] ?? match[2];
   return url;
 }
 

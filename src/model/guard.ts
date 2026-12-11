@@ -14,6 +14,7 @@ function sortedRecord<T>(entries: [string, T][]): Record<string, T> {
 /** Kind and probe of a limiting feature (research R4). Unknown ids get a kind from their prefix and no probe. */
 function guardFeature(id: FeatureId): GuardFeature {
   const feature = byId(id);
+  if (id.startsWith('css.')) return { kind: 'css' };
   if (!feature) return { kind: id.startsWith('api.') ? 'api' : id.startsWith('javascript.builtins.') ? 'builtin' : 'syntax' };
   const kind = feature.kind === 'syntax' ? 'syntax' : feature.kind === 'web-api' ? 'api' : 'builtin';
   const probe = probeFor(feature);

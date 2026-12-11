@@ -1,8 +1,8 @@
 import Table from 'cli-table3';
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
-import type { BrowserMinimum, BuildTool, Disagreement, Finding, InheritedPackage, Location, PackageRef, Remedy, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
-import { countsIn } from '../model/minimums.js';
+import type { BrowserMinimum, BuildTool, Disagreement, Finding, InheritedPackage, Location, PackageRef, Remedy, Report, Styles, Support, TargetCheck, TargetSet } from '../model/types.js';
+import { countsIn, isCss } from '../model/minimums.js';
 import { compareSupport } from '../model/version.js';
 import { coverageLines } from './coverage.js';
 import { remedyLines } from './remedies.js';
@@ -51,6 +51,21 @@ function limitingFindings(row: BrowserMinimum, report: Report): Finding[] {
   return report.findings.filter((f) => limiting.has(f.feature) && counting(f));
 }
 
+/**
+ * The stylesheets' own minimums (spec 006 contracts/output.md): what browsers need to render the styles
+ * as written. Unsupported styles are ignored, not fatal, so they are not in the minimums above.
+ */
+function stylesLines(styles: Styles, findings: readonly Finding[], s: ReturnType<typeof styler>): string[] {
+  const needs = styles.browsers.filter((b) => b.minimum !== null).map((b) => `${browserName(b.browser)} ${b.minimum === 'not-supported' ? '✗' : b.minimum}`);
+  if (needs.length === 0) return [];
+  const limiting = [...new Set(styles.browsers.flatMap((b) => b.limitedBy))].map((id) => featureName(id, findings));
+  const more = limiting.length > 3 ? ` +${limiting.length - 3} more` : '';
+  return [
+    `Styles need ${needs.join(' · ')} ${s('dim', `(limited by ${limiting.slice(0, 3).join(', ')}${more})`)}`,
+    s('dim', "  Browsers below ignore these styles: the page runs but looks different. --css count makes them requirements."),
+  ];
+}
+
 /** Human-readable report (contracts/cli.md). */
 export function reportToText(report: Report, options: TextOptions = {}): string {
   const s = styler(options.color ?? false);
@@ -97,6 +112,7 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
   const { status, year } = report.baseline;
   lines.push(status === false ? 'Not Baseline' : `Baseline${year ? ` ${year}` : ''} (${status === 'high' ? 'widely available' : 'newly available'})`);
   if (report.coverage) lines.push(...coverageLines(report.coverage, findings));
+  if (report.styles) lines.push(...stylesLines(report.styles, findings, s));
 
   const rising = report.browsers.filter((b) => b.couldRiseTo);
   if (rising.length > 0) {
@@ -187,6 +203,7 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
     for (const f of report.findings) {
       const notes = [
         f.guarded ? 'guarded' : '',
+        isCss(f) && report.options.css !== 'count' ? 'style, not counted' : '',
         f.suppressed ? `suppressed: ${f.suppressed.reason}` : '',
         f.polyfilled ? `polyfilled${f.polyfilled.package ? ` (${f.polyfilled.package})` : ''}` : '',
         f.generated ? `built at ${position(f.generated)}` : '',

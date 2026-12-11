@@ -182,3 +182,46 @@ describe('buildFeatures: output', () => {
     expect(ids).toEqual([...ids].sort());
   });
 });
+
+describe('CSS entries (spec 006 research R2)', () => {
+  const c = (url?: string) => ({ __compat: { ...(url ? { mdn_url: url } : {}), support: { safari: { version_added: '16' } } } });
+  const V = 'https://developer.mozilla.org/docs/Web/CSS/Reference/Values';
+  const { features } = buildFeatures({
+    bcd: {
+      __meta: { version: '0.0.0-test' },
+      javascript: {},
+      api: {},
+      css: {
+        properties: { display: { ...c(), grid: c(), is_animatable: c() }, '-webkit-box-flex': c(), 'custom-property': c() },
+        selectors: { has: c('https://x/Selectors/:has'), backdrop: c('https://x/Selectors/::backdrop'), nesting: c('https://x/Nesting_selector'), class: c('https://x/Class_selectors'), '-moz-focusring': c('https://x/:-moz-focusring') },
+        'at-rules': { container: c(), '-moz-document': c(), media: { ...c(), 'prefers-color-scheme': c(), range_syntax: c(), media_features: c() }, supports: { ...c(), selector: c() } },
+        types: { color: { ...c(`${V}/color_value`), 'color-mix': c(`${V}/color_value/color-mix`) }, clamp: c(`${V}/clamp`), length: { ...c(`${V}/length`), lh: c(), viewport_percentage_units_dynamic: c(), Q: c() } },
+      },
+    },
+    webFeatures: { features: {} },
+  });
+  const names = Object.fromEntries(features.filter((f) => f.kind === 'css').map((f) => [f.id, f.name]));
+
+  it('generates the entries a construct maps to, named as written in CSS, and only those', () => {
+    expect(names).toEqual({
+      'css.properties.display': 'display',
+      'css.properties.display.grid': 'display: grid',
+      'css.properties.custom-property': 'custom properties (--*)',
+      'css.selectors.has': ':has',
+      'css.selectors.backdrop': '::backdrop',
+      'css.selectors.nesting': 'CSS nesting',
+      'css.at-rules.container': '@container',
+      'css.at-rules.media': '@media',
+      'css.at-rules.media.prefers-color-scheme': '@media (prefers-color-scheme)',
+      'css.at-rules.media.range_syntax': '@media range syntax',
+      'css.at-rules.supports': '@supports',
+      'css.at-rules.supports.selector': '@supports selector()',
+      'css.types.color.color-mix': 'color-mix()',
+      'css.types.clamp': 'clamp()',
+      'css.types.length': 'length()',
+      'css.types.length.lh': 'lh unit',
+      'css.types.length.viewport_percentage_units_dynamic': 'dynamic viewport units (dvh, dvw…)',
+    });
+    expect(features.find((f) => f.id === 'css.selectors.has')?.support.safari).toBe('16');
+  });
+});

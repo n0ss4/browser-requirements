@@ -20,6 +20,8 @@ New here? Start with **[Getting started](getting-started.md)**.
    `package.json`, apps inherit them.
 8. [Telling users their browser is too old](runtime-guard.md): show your own message instead of a blank
    page, inside the app or before it loads.
+9. [Stylesheets](css.md): what your CSS needs (`:has()`, nesting, container queries), reported apart
+   because unsupported styles degrade instead of breaking.
 
 ## Reference
 

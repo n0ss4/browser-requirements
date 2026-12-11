@@ -19,7 +19,7 @@ describe('CLI analyze (contracts/cli.md)', () => {
     const { code } = run(['analyze', 'incident', '--format', 'json', '--output', out]);
     expect(code).toBe(0);
     const report = JSON.parse(fs.readFileSync(out, 'utf8'));
-    expect(report.schemaVersion).toBe('1.5.0');
+    expect(report.schemaVersion).toBe('1.6.0');
     expect(report.browsers.find((b: { browser: string }) => b.browser === 'safari').minimum).toBe('16');
   });
 

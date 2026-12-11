@@ -35,6 +35,8 @@ console.log(`Safari ${safari?.minimum} because of ${safari?.limitedBy.join(', ')
 | `includePolyfilled` | `boolean` | config, then `false` | Count polyfilled features |
 | `inherit` | `boolean` | config, then `true` | Merge dependencies' [compatibility manifests](manifests.md) |
 | `inheritDevDependencies` | `boolean` | config, then `false` | Also follow `devDependencies` when inheriting |
+| `usage` | `string` | config, then `'global'` | Audience for [coverage](reading-the-report.md#coverage): `'global'`, a country code, or a statistics file relative to `root` |
+| `css` | `'report' \| 'count' \| 'off'` | config, then `'report'` | [Stylesheets](css.md): own minimums in `report.styles`, counted like any feature, or not analysed |
 
 It throws `PathNotFoundError` (with the `path` as given) when a path doesn't exist, and `ConfigError` for an
 invalid configuration or a malformed inline suppression. Files that can't be
@@ -241,7 +243,7 @@ import type {
   OutputUnit, BuildInfo, BuildTool, ExcludedOutput, AnalyzeOptions, AnalyzeOutputOptions,
   GuardData, GuardBrowser, GuardFeature, GuardPaths, Remedy, AfterFixes, Coverage, Audience, Usage,
 } from 'browser-requirements';
-import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.5.0', '1.0.0', '1.0.0'
+import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.6.0', '1.0.0', '1.1.0'
 ```
 
 The JSON schemas are exported too, for validating reports in other tools:

@@ -20,7 +20,7 @@ describe('coverage of an audience (spec 005, contracts/output.md)', () => {
 
   it('puts coverage in the JSON report (1.5.0)', () => {
     const json = JSON.parse(run(['analyze', 'src', '--usage', 'stats.json', '--format', 'json'], DIR).stdout);
-    expect(json.schemaVersion).toBe('1.5.0');
+    expect(json.schemaVersion).toBe('1.6.0');
     expect(json.coverage).toEqual({
       audience: { kind: 'file', name: 'stats.json' },
       data: 'file',

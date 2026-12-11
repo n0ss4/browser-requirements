@@ -1,4 +1,4 @@
-import type { BrowserId, BrowserMinimum, Feature, FeatureId, Finding, Inherited, InheritedPackage, Manifest, NextFeature, PackageRef, Report, Support } from './types.js';
+import type { BrowserId, CssMode, BrowserMinimum, Feature, FeatureId, Finding, Inherited, InheritedPackage, Manifest, NextFeature, PackageRef, Report, Support } from './types.js';
 import { compareSupport, maxSupport } from './version.js';
 
 const NEXT_LIMIT = 5;
@@ -6,10 +6,16 @@ const NEXT_LIMIT = 5;
 export interface CountOptions {
   /** Count features covered by a recognized polyfill (FR-013). Default false. */
   includePolyfilled?: boolean;
+  /** CSS findings count only with `count` (spec 006 FR-004); `report` and absent leave them out. */
+  css?: CssMode;
 }
 
+/** A finding of a stylesheet (spec 006). */
+export const isCss = (f: { feature: string }) => f.feature.startsWith('css.');
+
 /** Not guarded, suppressed or (by default) polyfilled: the finding is a real requirement if confirmed. */
-const isRequirement = (f: Finding, options: CountOptions) => !f.guarded && !f.suppressed && (!f.polyfilled || options.includePolyfilled === true);
+const isRequirement = (f: Finding, options: CountOptions) =>
+  !f.guarded && !f.suppressed && (!f.polyfilled || options.includePolyfilled === true) && (options.css === 'count' || !isCss(f));
 
 /** A finding counts toward minimums only if certain and a requirement (data-model.md, M3 changes). */
 export const counts = (f: Finding, options: CountOptions = {}) => f.confidence === 'certain' && isRequirement(f, options);

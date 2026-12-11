@@ -61,6 +61,13 @@ export function remedyLines(remedy: Remedy, context: RemedyTextContext): string[
       if (remedy.dependencies.length > 0) where.push(dependencyAdvice(context.tool, remedy.dependencies, code));
       lines.push(`fix (${remedy.confidence}): transpilable; ${where.join('; ')}${note}`);
     }
+  } else if (remedy.guard?.reason === 'css-fallback' || remedy.guard?.reason === 'css-undetectable') {
+    const target = require ? `, or ${require.slice(0, -2)}` : '';
+    lines.push(
+      remedy.guard.reason === 'css-fallback' && remedy.example
+        ? `fix: older browsers ignore it. Give a fallback with ${code(`${remedy.example} { … }`)}${target}`
+        : `fix: cannot be detected with @supports. Accept that older browsers ignore it${target}`,
+    );
   } else if (remedy.guard?.reason === 'not-lowerable') {
     lines.push(`fix: cannot be lowered. Load that code with import() behind a check, ${require}${RUNTIME_GUARD}`);
   } else {

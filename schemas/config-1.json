@@ -13,6 +13,7 @@
     "inherit": { "type": "boolean", "default": true, "description": "Merge compatibility manifests published by dependencies (1.2.0, FR-015)" },
     "inheritDevDependencies": { "type": "boolean", "default": false, "description": "Also follow devDependencies of the analysed package when inheriting (1.2.0)" },
     "usage": { "type": "string", "minLength": 1, "default": "global", "description": "Audience for coverage: \"global\", a country code such as \"ES\", or a browserslist statistics file relative to this file (spec 005)" },
+    "css": { "enum": ["report", "count", "off"], "default": "report", "description": "Stylesheets: report (their own minimums), count (like any feature) or off (spec 006)" },
     "next": {
       "type": "object", "additionalProperties": false,
       "description": "Options of the Next.js adapter (browser-requirements/next), which Next.js loads by path (spec 002)",
@@ -40,7 +41,7 @@
       "items": {
         "type": "object", "required": ["feature", "reason"], "additionalProperties": false,
         "properties": {
-          "feature": { "type": "string", "pattern": "^(javascript|api)\\.[A-Za-z0-9_.$-]+$" },
+          "feature": { "type": "string", "pattern": "^(javascript|api|css)\\.[A-Za-z0-9_.$-]+$" },
           "files": { "type": "array", "items": { "type": "string" } },
           "reason": { "type": "string", "minLength": 1 }
         }
