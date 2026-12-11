@@ -21,9 +21,44 @@ const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'Ar
 export const SNIPPET_MAX = 120;
 const COMPARISONS = new Set(['<', '>', '<=', '>=', '==', '===', '!=', '!==']);
 
-/** Reading a property only to compare it never throws when it is missing: that is detection (research R6, R7). */
+/**
+ * Reading a property only to compare it, or to negate it (`!X.m`, `!!X.m`), never throws when it is missing:
+ * that is detection (research R6, R7).
+ */
 const isComparedRead = (node: AstNode, parent: AstNode | null) =>
-  parent?.type === 'BinaryExpression' && COMPARISONS.has(parent.operator) && (parent.left === node || parent.right === node);
+  (parent?.type === 'BinaryExpression' && COMPARISONS.has(parent.operator) && (parent.left === node || parent.right === node)) ||
+  (parent?.type === 'UnaryExpression' && parent.operator === '!' && parent.argument === node);
+
+/** Where a value is only tested: compared, negated, the test of `?:`/`if`, or the left of `&&`/`||`. */
+const isTestPosition = (node: AstNode, parent: AstNode | null) =>
+  isComparedRead(node, parent) ||
+  ((parent?.type === 'ConditionalExpression' || parent?.type === 'IfStatement') && parent.test === node) ||
+  (parent?.type === 'LogicalExpression' && parent.left === node);
+
+/** `Symbol.dispose`, `Symbol.asyncIterator`…: a well-known symbol of the global `Symbol`. */
+const isWellKnownSymbol = (node: AstNode | null | undefined, ctx: WalkContext): boolean => {
+  const n = isNode(node) ? unwrap(node) : undefined;
+  if (n?.type !== 'MemberExpression' || n.computed) return false;
+  const object = unwrap(n.object);
+  return object.type === 'Identifier' && object.name === 'Symbol' && ctx.globals.has(object.start);
+};
+
+/**
+ * A well-known symbol used only as a key where a missing one is harmless (spec 009): defining a member
+ * (`X.prototype[Symbol.dispose] = f`, `[Symbol.dispose]() {}` in a class or object, which define a key
+ * "undefined") or calling it optionally (`a[Symbol.dispose]?.()`, which does nothing).
+ */
+const isHarmlessSymbolKey = (member: AstNode, parent: AstNode | null) =>
+  isWriteOnly(member, parent) || (parent?.type === 'CallExpression' && parent.optional === true && parent.callee === member) || (parent?.type === 'MemberExpression' && parent.optional === true && parent.object === member);
+
+function visitAsDetection(node: AstNode, parent: AstNode, ctx: WalkContext): void {
+  ctx.typeofDepth++;
+  try {
+    visit(node, parent, ctx);
+  } finally {
+    ctx.typeofDepth--;
+  }
+}
 
 /** `X.m?.y`: the read only feeds an optional chain, which stops when it is missing: detection too. */
 const isOptionalObject = (node: AstNode, parent: AstNode | null) => parent?.type === 'MemberExpression' && parent.optional === true && parent.object === node;
@@ -77,7 +112,9 @@ export function analyzeSource(file: string, code: string, options: AnalyzeSource
     aliases: new Map(),
     functionStack: [],
     referenceGuards: new Map(),
+    definedNames: options.kind === 'output' ? definedNames(parsed.program as unknown as AstNode) : new Set(),
     typeofDepth: 0,
+    returnDepth: 0,
     functionDepth: 0,
     findings,
     install(feature, node) {
@@ -99,7 +136,7 @@ export function analyzeSource(file: string, code: string, options: AnalyzeSource
         guarded,
         snippet: parsed.lineText(location.line).trim().slice(0, SNIPPET_MAX),
       });
-      if (!guarded && keys.length > 0 && ctx.functionStack.length > 0) pending.push({ finding: findings[findings.length - 1]!, keys, functions: [...ctx.functionStack] });
+      if (!guarded && keys.length > 0 && ctx.functionStack.length > 0) pending.push({ finding: findings[findings.length - 1]!, keys, functions: [...ctx.functionStack], returned: ctx.returnDepth > 0 });
     },
   };
 
@@ -113,9 +150,66 @@ interface PendingFinding {
   finding: Finding;
   keys: string[];
   functions: number[];
+  /** The use is the value a function returns, read and handed back. */
+  returned: boolean;
 }
 
 const EMPTY_GUARDS: string[] = [];
+/** `get()?.x`, `if (get())`: a call whose result is only tested; harmless for what the function only returns. */
+const TESTED_CALL = ['(tested call)'];
+/** A reference that is safe whatever the feature (`d?.x`). */
+const ANY = '*';
+const ANY_GUARD = [ANY];
+
+/** Whether a function's body calls a method of the same name: a wrapper of the built-in (Vue's `toSorted(e) { return raw(this).toSorted(e) }`). */
+function forwards(fn: AstNode | undefined, name: string): boolean {
+  let found = false;
+  const walk = (node: AstNode) => {
+    if (found) return;
+    if (node.type === 'CallExpression' && isNode(node.callee) && unwrap(node.callee).type === 'MemberExpression' && memberName(unwrap(node.callee)) === name) {
+      found = true;
+      return;
+    }
+    for (const key of Object.keys(node)) {
+      if (SKIP_KEYS.has(key)) continue;
+      const value = node[key];
+      if (Array.isArray(value)) {
+        for (const child of value) if (isNode(child)) walk(child);
+      } else if (isNode(value)) walk(value);
+    }
+  };
+  if (isNode(fn)) walk(fn);
+  return found;
+}
+
+/**
+ * Names of methods and function-valued properties the program defines (spec 009), except wrappers that
+ * forward to the method of the same name, which use the built-in.
+ */
+function definedNames(program: AstNode): Set<string> {
+  const names = new Set<string>();
+  const keyName = (key: AstNode | undefined, computed: boolean) => (isNode(key) && !computed ? (key.type === 'Identifier' ? key.name : key.type === 'Literal' && typeof key.value === 'string' ? key.value : undefined) : undefined);
+  const isFunction = (n: AstNode | undefined) => isNode(n) && FUNCTION_TYPES.has(unwrap(n).type);
+  const walk = (node: AstNode) => {
+    if ((node.type === 'MethodDefinition' || (node.type === 'Property' && (node.method || isFunction(node.value))) || (node.type === 'PropertyDefinition' && isFunction(node.value)))) {
+      const name = keyName(node.key, node.computed === true);
+      if (name && !forwards(node.value, name)) names.add(name);
+    }
+    if (node.type === 'AssignmentExpression' && isNode(node.left) && node.left.type === 'MemberExpression' && isFunction(node.right)) {
+      const name = memberName(node.left);
+      if (name && !forwards(node.right, name)) names.add(name);
+    }
+    for (const key of Object.keys(node)) {
+      if (SKIP_KEYS.has(key)) continue;
+      const value = node[key];
+      if (Array.isArray(value)) {
+        for (const child of value) if (isNode(child)) walk(child);
+      } else if (isNode(value)) walk(value);
+    }
+  };
+  walk(program);
+  return names;
+}
 
 /**
  * A function referenced only where a check for the feature holds (`ok ? useNative : fallback`) runs only
@@ -123,10 +217,10 @@ const EMPTY_GUARDS: string[] = [];
  * tests of the variable is detection. Needs every reference guarded, and at least one.
  */
 function resolveGuardedFunctions(pending: PendingFinding[], ctx: WalkContext): void {
-  for (const { finding, keys, functions } of pending) {
+  for (const { finding, keys, functions, returned } of pending) {
     finding.guarded = functions.some((fn) => {
       const references = ctx.referenceGuards.get(fn) ?? [];
-      return references.length > 0 && references.every((guards) => keys.some((key) => guards.includes(key)));
+      return references.length > 0 && references.every((guards) => guards === ANY_GUARD || (guards === TESTED_CALL && returned) || keys.some((key) => guards.includes(key)));
     });
   }
 }
@@ -225,7 +319,8 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
       // The test is a check either way: `if (!X.m) return;` reads X.m only to test for it.
       withGuards(ctx, [...present, ...missingNames(ctx, node.test)], () => visit(node.test, node, ctx));
       withGuards(ctx, present, () => visit(node.consequent, node, ctx));
-      if (isNode(node.alternate)) visit(node.alternate, node, ctx);
+      // `!X.m ? fallback : X.m()`: the alternate runs only when what the test finds absent is there.
+      if (isNode(node.alternate)) withGuards(ctx, missingNames(ctx, node.test), () => visit(node.alternate, node, ctx));
       return;
     }
     case 'LogicalExpression': {
@@ -243,6 +338,26 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
       });
       return;
     }
+    case 'AssignmentExpression': {
+      // Compiled optional chaining and stored checks: `null == (e = X.m) ? void 0 : e.y`, `(c = X.m) && c.y`.
+      // The read only feeds a test, which never throws when it is missing: detection (spec 009).
+      const right = isNode(node.right) ? unwrap(node.right) : null;
+      if (node.operator !== '=' || right?.type !== 'MemberExpression' || !isTestPosition(node, parent)) break;
+      visit(node.left, node, ctx);
+      visitAsDetection(node.right, node, ctx);
+      return;
+    }
+    case 'ReturnStatement': {
+      // Only a plain read handed back (`return window.trustedTypes`), never a call (`return X.m()`).
+      if (!isNode(node.argument) || !['MemberExpression', 'Identifier'].includes(unwrap(node.argument).type)) break;
+      ctx.returnDepth++;
+      try {
+        visit(node.argument, node, ctx);
+      } finally {
+        ctx.returnDepth--;
+      }
+      return;
+    }
     case 'UnaryExpression': {
       if (node.operator !== 'typeof') break;
       ctx.typeofDepth++;
@@ -251,6 +366,16 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
       return;
     }
     case 'CallExpression': {
+      const callee = isNode(node.callee) ? unwrap(node.callee) : null;
+      const declaration = callee?.type === 'Identifier' ? ctx.bindings.get(callee.start) : undefined;
+      if (!node.optional && declaration !== undefined && ctx.functions.has(declaration) && (isOptionalObject(node, parent) || isTestPosition(node, parent))) {
+        // `get()?.x`: record the reference as a tested call (spec 009), then the arguments as usual.
+        const list = ctx.referenceGuards.get(declaration) ?? [];
+        list.push(TESTED_CALL);
+        ctx.referenceGuards.set(declaration, list);
+        for (const arg of node.arguments ?? []) if (isNode(arg)) visit(arg, node, ctx);
+        return;
+      }
       if (!node.optional) break;
       withGuards(ctx, presentNames(ctx, node.callee), () => visit(node.callee, node, ctx));
       for (const arg of node.arguments ?? []) if (isNode(arg)) visit(arg, node, ctx);
@@ -282,7 +407,9 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
       const declaration = ctx.bindings.get(node.start);
       if (declaration !== undefined && declaration !== node.start && (ctx.functions.has(declaration) || ctx.reads.has(declaration))) {
         const list = ctx.referenceGuards.get(declaration) ?? [];
-        list.push(ctx.guards.length > 0 ? [...ctx.guards] : EMPTY_GUARDS);
+        // `d?.x`, `d === y`, `!d`: a use of a stored read that is harmless when it is missing (spec 009).
+        const harmless = ctx.reads.has(declaration) && (isOptionalObject(node, parent) || isComparedRead(node, parent) || (parent?.type === 'CallExpression' && parent.optional === true && parent.callee === node));
+        list.push(harmless ? ANY_GUARD : ctx.guards.length > 0 ? [...ctx.guards] : EMPTY_GUARDS);
         ctx.referenceGuards.set(declaration, list);
       }
       return;
@@ -301,7 +428,22 @@ function visit(node: AstNode, parent: AstNode | null, ctx: WalkContext): void {
       }
       // The global object itself (`Object` in `Object.groupBy`) is not a separate use.
       if (!globalObject) visit(node.object, node, ctx);
-      if (node.computed) visit(node.property, node, ctx);
+      if (node.computed && isWellKnownSymbol(node.property, ctx) && isHarmlessSymbolKey(node, parent)) visitAsDetection(node.property, node, ctx);
+      else if (node.computed) visit(node.property, node, ctx);
+      return;
+    }
+    case 'Property':
+    case 'MethodDefinition':
+    case 'PropertyDefinition':
+    case 'AccessorProperty': {
+      if (!node.computed || !isWellKnownSymbol(node.key, ctx)) break;
+      visitAsDetection(node.key, node, ctx);
+      for (const key of Object.keys(node)) {
+        if (key === 'key' || SKIP_KEYS.has(key)) continue;
+        const value = node[key];
+        if (isNode(value)) visit(value, node, ctx);
+        else if (Array.isArray(value)) for (const child of value) if (isNode(child)) visit(child, node, ctx);
+      }
       return;
     }
   }

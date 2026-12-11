@@ -21,7 +21,18 @@ export interface OutputUnit {
    * packages (core-js…) and the dependencies it bundles; locations still need a map.
    */
   modules?: readonly string[];
+  /**
+   * What the file is, when its name doesn't say (a URL such as `fonts.googleapis.com/css?family=…`).
+   * Default: from the extension (`.css`, `.html`/`.htm`, else JavaScript).
+   */
+  language?: UnitLanguage;
 }
+
+export type UnitLanguage = 'js' | 'css' | 'html';
+
+/** The unit's language: given, or from the file's extension. */
+export const languageOf = (unit: { file: string; language?: UnitLanguage }, isCss: (f: string) => boolean, isHtml: (f: string) => boolean): UnitLanguage =>
+  unit.language ?? (isCss(unit.file) ? 'css' : isHtml(unit.file) ? 'html' : 'js');
 
 /** Units in a stable order, so results do not depend on the host's emit order (research R2). */
 export const sortUnits = <T extends { file: string }>(units: readonly T[]): T[] =>

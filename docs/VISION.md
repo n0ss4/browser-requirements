@@ -169,6 +169,16 @@ The same model (feature → per-browser minimum → limiting feature → locatio
 web-features already cover both, so the report format and the manifest are designed to include them
 later without breaking changes.
 
+## 8. Any published site, from its address
+
+> **Built for the next release**: `site example.com` and the web page of `serve`
+> ([Checking a published site](sites.md)).
+
+Give the tool an address instead of a project: it downloads the page, its scripts and stylesheets as a
+browser would, and reports the browsers the site needs with the same table. Useful to check a site you
+don't build, a competitor's, or your own production as it is served. A small server hosts a page where
+anyone pastes an address; it only fetches public addresses, so it can be put on the internet.
+
 ## Positioning
 
 Most compatibility *checking* already exists and is maintained. This project should reuse it, not

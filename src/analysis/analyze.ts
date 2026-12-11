@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_BROWSERS } from '../data/browsers.js';
-import { byId, datasets } from '../data/features.js';
+import { byId, datasets, missingToday } from '../data/features.js';
 import { computeBaseline } from '../model/baseline.js';
 import { computeMinimums, countsIn, isCss, isHtml, type CountOptions, type Inheritance } from '../model/minimums.js';
 import { computeCoverage, loadUsage, type Usage } from '../model/coverage.js';
@@ -9,7 +9,7 @@ import { remediesFor } from '../model/remedies.js';
 import { compareSupport } from '../model/version.js';
 import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
 import { applyConfigSuppressions, applyInlineSuppressions, parseInlineSuppressions } from '../config/suppressions.js';
-import { REPORT_SCHEMA_VERSION, type BrowserId, type BuildInfo, type Config, type CssMode, type HtmlMode, type Disagreement, type Finding, type Inherited, type Location, type Polyfill, type Report, type Support, type UnmappedFile } from '../model/types.js';
+import { REPORT_SCHEMA_VERSION, type BrowserId, type BuildInfo, type Config, type CssMode, type HtmlMode, type Disagreement, type Feature, type FeatureId, type Finding, type Inherited, type Location, type Polyfill, type Report, type Support, type UnmappedFile } from '../model/types.js';
 import { TOOL_VERSION } from '../version.js';
 import { addBundledPackages, findConsumerPackage, readDependencies, type DependencyGraph } from './dependencies.js';
 import { discoverFiles, globToRegExp } from './files.js';
@@ -17,7 +17,7 @@ import { markPolyfilled, mergePolyfills, packagesFromFiles, packagesFromSources,
 import { originOf, type VersionCache } from './origin.js';
 import { parseFile } from './parse.js';
 import { decodeOrUnmapped, loadSourceMap, mapPosition, sourceLine, sourceText, type LoadedMap, type MapResult } from './sourcemaps.js';
-import { defaultMapDir, sortUnits, type OutputUnit } from './units.js';
+import { defaultMapDir, languageOf, sortUnits, type OutputUnit, type UnitLanguage } from './units.js';
 import { SNIPPET_MAX, analyzeSource, type FileAnalysis } from './walk.js';
 import { analyzeCss, isStylesheet, type CommentSource } from './css.js';
 import { analyzeHtml, isMarkup } from './html.js';
@@ -46,6 +46,11 @@ export interface AnalyzeOptions {
   css?: CssMode;
   /** HTML documents: `report` (own minimums, default), `count` or `off` (spec 007). Default: config, else report. */
   html?: HtmlMode;
+  /**
+   * Site analysis (spec 009): the code is known to run in every current browser, so a feature missing in
+   * one of them is optional (`finding.optional`) and doesn't count. Default false.
+   */
+  worksToday?: boolean;
 }
 
 const compareFindings = (a: Finding, b: Finding) =>
@@ -85,12 +90,14 @@ export async function analyzeOutput(options: AnalyzeOutputOptions): Promise<Repo
     seen.add(u.file);
   }
   const settings = resolveSettings(options, root, ['.']);
-  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)) && (settings.css !== 'off' || !isStylesheet(u.file)) && (settings.html !== 'off' || !isMarkup(u.file)));
+  const lang = (u: OutputUnit) => languageOf(u, isStylesheet, isMarkup);
+  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)) && (settings.css !== 'off' || lang(u) !== 'css') && (settings.html !== 'off' || lang(u) !== 'html'));
   const pending: PendingUnit[] = units.map((u) => ({
     file: u.file,
     read: () => u.code,
     ...(u.map !== undefined ? { map: u.map, mapDir: u.mapDir ?? defaultMapDir(root, u.file) } : {}),
     ...(u.modules ? { modules: u.modules } : {}),
+    language: lang(u),
   }));
   return assembleReport(analyseUnits(pending, 'output', root, settings), 'output', root, units.length, settings, options.build);
 }
@@ -112,6 +119,7 @@ interface Settings {
   css: CssMode;
   /** How HTML documents are analysed (spec 007). */
   html: HtmlMode;
+  worksToday: boolean;
   /** `ignore` from the configuration and the options, as patterns over root-relative paths. */
   ignore: RegExp[];
 }
@@ -128,7 +136,7 @@ function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: 
   const usage = options.usage !== undefined ? loadUsage(options.usage, { root }) : config.usage !== undefined ? relativeUsage(loadUsage(config.usage, { root: configDir }), configDir, root) : loadUsage('global', { root });
   const css = options.css ?? config.css ?? 'report';
   const html = options.html ?? config.html ?? 'report';
-  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, coreJsInstalled, usage, css, html, ...(consumer ? { consumer } : {}) };
+  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, coreJsInstalled, usage, css, html, worksToday: options.worksToday === true, ...(consumer ? { consumer } : {}) };
 }
 
 /** A statistics file named in the config, recorded relative to the project root. */
@@ -156,6 +164,8 @@ interface PendingUnit {
   mapDir?: string;
   /** The bundler's module list (OutputUnit.modules). */
   modules?: readonly string[];
+  /** OutputUnit.language; default from the extension. */
+  language?: UnitLanguage;
 }
 
 interface Analysed {
@@ -180,9 +190,10 @@ function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', 
       continue;
     }
     // Each file's AST is dropped after this call (research R10).
-    const result: Pick<FileAnalysis, 'findings' | 'errors' | 'specifiers' | 'installs'> & { parsed: CommentSource } = isStylesheet(file)
+    const language = languageOf(unit, isStylesheet, isMarkup);
+    const result: Pick<FileAnalysis, 'findings' | 'errors' | 'specifiers' | 'installs'> & { parsed: CommentSource } = language === 'css'
       ? { ...analyzeCss(file, code), specifiers: [], installs: [] }
-      : isMarkup(file)
+      : language === 'html'
         ? analyzeHtml(file, code, { kind, css: settings.css !== 'off' })
         : analyzeSource(file, code, { kind });
     const firstError = result.errors[0];
@@ -193,7 +204,7 @@ function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', 
     // Throws ConfigError for malformed inline suppressions.
     applyInlineSuppressions(result.findings, parseInlineSuppressions(file, result.parsed));
     let filePolyfills = [...polyfillsFromSpecifiers(result.specifiers), ...polyfillsFromInstalls(result.installs)];
-    if (kind === 'output' && !isMarkup(file)) {
+    if (kind === 'output' && language !== 'html') {
       // The map is dropped with the AST after each file (research R21).
       const loaded = mapOf(unit, code, root);
       if ('map' in loaded) {
@@ -258,6 +269,9 @@ function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: str
   findings.sort(compareFindings);
   const polyfills = mergePolyfills(polyfillCandidates);
   markPolyfilled(findings, polyfills);
+  // Site analysis (spec 009): partial support counts, and what a current browser lacks is optional.
+  const lookup = settings.worksToday ? withPartialSupport : byId;
+  if (settings.worksToday) markOptional(findings, lookup);
   const suppressions = applyConfigSuppressions(findings, config.suppressions ?? [], root, configDir);
   if (kind === 'output' && consumer && bundledPackages.size > 0) {
     addBundledPackages(inheritance, bundledPackages, consumer, browsers, { root });
@@ -269,22 +283,51 @@ function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: str
     tool: { name: 'browser-requirements', version: TOOL_VERSION },
     analyzed: { kind, root: '.', files: fileCount, ...(build ? { build } : {}) },
     datasets: { ...datasets },
-    browsers: computeMinimums(findings, browsers, byId, counting, inheritance),
+    browsers: computeMinimums(findings, browsers, lookup, counting, inheritance),
     baseline: computeBaseline(findings, byId, counting, inheritance),
     findings,
     suppressions,
     skipped,
     polyfills,
     unmapped,
-    options: { includePolyfilled, inheritDevDependencies, css, html },
+    options: { includePolyfilled, inheritDevDependencies, ...(settings.worksToday ? { worksToday: true } : {}), css, html },
     inherited: inheritance.inherited,
     remedies: remediesFor(findings.filter(countsIn({ options: counting })), coreJsInstalled),
   };
   const styleFindings = css === 'report' ? findings.filter(isCss) : [];
-  if (styleFindings.length > 0) report.styles = { browsers: computeMinimums(styleFindings, browsers, byId, { includePolyfilled, css: 'count' }) };
+  if (styleFindings.length > 0) report.styles = { browsers: computeMinimums(styleFindings, browsers, lookup, { includePolyfilled, css: 'count' }) };
   const markupFindings = html === 'report' ? findings.filter(isHtml) : [];
-  if (markupFindings.length > 0) report.markup = { browsers: computeMinimums(markupFindings, browsers, byId, { includePolyfilled, html: 'count' }) };
+  if (markupFindings.length > 0) report.markup = { browsers: computeMinimums(markupFindings, browsers, lookup, { includePolyfilled, html: 'count' }) };
   return { ...report, coverage: computeCoverage(report, usage) };
+}
+
+const partialCache = new Map<FeatureId, Feature | undefined>();
+
+/** The feature with partial support counted as support: a site that works today works with it (spec 009). */
+function withPartialSupport(id: FeatureId): Feature | undefined {
+  if (partialCache.has(id)) return partialCache.get(id);
+  const feature = byId(id);
+  let result = feature;
+  if (feature?.partialSince) {
+    const { partialSince, ...rest } = feature;
+    result = { ...rest, support: { ...feature.support, ...partialSince } };
+  }
+  partialCache.set(id, result);
+  return result;
+}
+
+/** Marks the findings of features missing in a current browser as optional (spec 009). */
+function markOptional(findings: Finding[], lookup: (id: FeatureId) => Feature | undefined): void {
+  const cache = new Map<string, BrowserId[]>();
+  for (const finding of findings) {
+    let missing = cache.get(finding.feature);
+    if (!missing) {
+      const feature = lookup(finding.feature);
+      missing = feature ? missingToday(feature) : [];
+      cache.set(finding.feature, missing);
+    }
+    if (missing.length > 0) finding.optional = { missingIn: missing };
+  }
 }
 
 /** Dependencies' manifests for the package of the analysed code (FR-015, research R25). */

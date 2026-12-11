@@ -14,6 +14,8 @@ export interface WalkContext {
   bindings: Map<number, number>;
   functions: Set<number>;
   reads: Set<number>;
+  /** Method and property names the file defines itself (`toArray() {}`, `X.prototype.toArray = …`): spec 009. */
+  definedNames: Set<string>;
   /** Flags: declaration start of a const holding a check (`const ok = typeof X.m === 'function'`) → names. */
   aliases: Map<number, string[]>;
   /**
@@ -25,6 +27,8 @@ export interface WalkContext {
   referenceGuards: Map<number, string[][]>;
   /** > 0 while inside a `typeof` operand or a compared read: detection, never usage. */
   typeofDepth: number;
+  /** > 0 while visiting the value a `return` gives back (spec 009: getter functions). */
+  returnDepth: number;
   functionDepth: number;
   findings: Finding[];
   /** Records an install pattern for a feature (research R19). */

@@ -10,6 +10,8 @@ Commands:
   manifest [paths...]    Compute the package's compatibility manifest (package.json browserRequirements)
   guard [paths...]       Write or check the runtime guard's data file and pre-app script
   history [paths...]     Show how the minimums moved over the commits that touched the paths, and why
+  site <address>         Compute the minimum browser versions a published web page needs, and why
+  serve                  Start the web page where you paste an address and get the browsers it needs
 ```
 
 `browser-requirements --help`, `browser-requirements <command> --help` and `browser-requirements --version`
@@ -246,13 +248,45 @@ browser-requirements history [paths...] [options]
 - Outside a git repository, the command fails with exit code `2`.
 - Manifests of dependencies are never inherited: past dependencies are not installed.
 
+## `site`
+
+Downloads a published page, its scripts (following module imports) and its stylesheets, and reports
+what they need. See [Checking a published site](sites.md).
+
+```bash
+browser-requirements site <address> [options]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--format <text\|json\|summary>` | `text` | As for `analyze`; `json` adds `analyzed.url` |
+| `--output <file>` | stdout | Write the result to a file |
+| `--details` | | Text format: next limiting features and all findings |
+| `--user-agent <ua>` | a current desktop Chrome | The User-Agent the site is fetched with |
+| `--public-only` | | Refuse addresses on private networks, as the web server does |
+| `--count-missing` | | Count features a current browser lacks, and partial support as none. By default the site is assumed to work in today's browsers ([why](sites.md#a-site-that-works-today)) |
+| `--browsers`, `--include-polyfilled`, `--usage`, `--css`, `--html` | | As for `analyze` |
+
+- A bare domain (`example.com`) means `https://example.com/`. Only `http` and `https`.
+- An address that can't be fetched (not found, timeout, too large) exits with code `2`.
+
+## `serve`
+
+Starts the web page and its API. See [Checking a published site](sites.md#the-web-page).
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--port <port>` | `PORT`, then `3000` | Port to listen on |
+| `--host <host>` | `127.0.0.1` | Address to listen on; `0.0.0.0` to accept other machines |
+| `--allow-private` | | Let visitors analyse private and local addresses. Only for a server nobody else can reach |
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. For `check`: every target met |
 | `1` | `check`: at least one target not met. `manifest --check`: the manifest is missing or out of date. `guard --check`: the data file or script is missing or out of date |
-| `2` | Usage or configuration error: unknown option, a path that doesn't exist, invalid config, suppression without a reason, unreadable report |
+| `2` | Usage or configuration error: unknown option, a path that doesn't exist, invalid config, suppression without a reason, unreadable report, an address that can't be fetched |
 | `3` | Unexpected internal error (please [report it](https://github.com/n0ss4/browser-requirements/issues)) |
 
 Files that can't be parsed and build files without a source map never cause a non-zero exit. They are

@@ -84,6 +84,11 @@ export interface Finding {
   suppressed?: Suppressed;
   /** Covered by a polyfill found anywhere in the analysis. */
   polyfilled?: Omit<Polyfill, 'feature'>;
+  /**
+   * Site analysis (spec 009, 1.8.0): the feature is missing in the current release of these browsers, and a
+   * site that works there today can't depend on it, so it is used only where available and doesn't count.
+   */
+  optional?: { missingIn: BrowserId[] };
   /** The source line, trimmed, max 120 characters. */
   snippet: string;
 }
@@ -133,7 +138,8 @@ export interface SuppressionSummary {
 export interface Report {
   schemaVersion: string;
   tool: { name: 'browser-requirements'; version: string };
-  analyzed: { kind: 'source' | 'output'; root: '.'; files: number; build?: BuildInfo };
+  /** `url` (1.8.0): the page analysed, after redirects, and the User-Agent it was fetched with (spec 009). */
+  analyzed: { kind: 'source' | 'output'; root: '.'; files: number; url?: { page: string; userAgent: string }; build?: BuildInfo };
   datasets: Datasets;
   browsers: BrowserMinimum[];
   baseline: { status: 'high' | 'low' | false; year?: number };
@@ -179,6 +185,8 @@ export interface ReportOptions {
   includePolyfilled: boolean;
   /** devDependencies were followed when inheriting manifests (1.2.0). */
   inheritDevDependencies: boolean;
+  /** Site analysis: features missing in a current browser are optional and don't count (1.8.0). */
+  worksToday?: boolean;
   /** CSS findings count toward the minimums (`count`) or only toward `styles` (`report`, default) (1.6.0). */
   css?: CssMode;
   /** HTML findings count toward the minimums (`count`) or only toward `markup` (`report`, default) (1.7.0). */
@@ -351,7 +359,7 @@ export interface NextOptions {
   guard?: 'write' | 'check' | false;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.7.0';
+export const REPORT_SCHEMA_VERSION = '1.8.0';
 
 /** Who coverage is computed for (spec 005, research R1). */
 export interface Audience {

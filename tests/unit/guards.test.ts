@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { analyzeSource } from '../../src/analysis/walk.js';
 import { FIXTURES, scan, scanFixture } from '../helpers.js';
 
 const GUARDED_FEATURES = new Set(['javascript.builtins.Object.groupBy', 'api.structuredClone', 'javascript.builtins.Error.stackTraceLimit', 'api.Navigator.connection', 'javascript.builtins.Array.toSorted']);
@@ -73,3 +74,87 @@ describe('guard detection (research R6, Clarification Q2)', () => {
     expect(findings.map((f) => f.guarded)).toEqual([false]);
   });
 });
+
+describe('harmless uses in minified code (spec 009, research R5)', () => {
+  const uses = (code: string, feature: string) => scan(code).filter((f) => f.feature === feature).map((f) => f.guarded);
+
+  it('a negated read is detection: !X.m and !!X.m never throw', () => {
+    expect(uses('let r = !!document.activeViewTransition;', 'api.Document.activeViewTransition')).toEqual([true]);
+    expect(uses('if (!navigator.share) fallback();', 'api.Navigator.share')).toEqual([true]);
+  });
+
+  it('a well-known symbol used to define a member, or called optionally, is harmless', () => {
+    expect(uses('X.prototype[Symbol.dispose] = function () { this.dispose(); };', 'javascript.builtins.Symbol.dispose')).toEqual([true]);
+    expect(uses('a[Symbol.dispose]?.();', 'javascript.builtins.Symbol.dispose')).toEqual([true]);
+    expect(uses('class R { [Symbol.dispose]() {} }', 'javascript.builtins.Symbol.dispose')).toEqual([true]);
+    expect(uses('const o = { [Symbol.asyncIterator]: gen };', 'javascript.builtins.Symbol.asyncIterator')).toEqual([true]);
+  });
+
+  it('still counts a well-known symbol that is read and called, and a member that is called', () => {
+    expect(uses('a[Symbol.dispose]();', 'javascript.builtins.Symbol.dispose')).toEqual([false]);
+    expect(uses('const k = Symbol.dispose;', 'javascript.builtins.Symbol.dispose')).toEqual([false]);
+    expect(uses('navigator.share(data);', 'api.Navigator.share')).toEqual([false]);
+    expect(uses('const t = !document.startViewTransition(cb);', 'api.Document.startViewTransition')).toEqual([false]);
+  });
+});
+
+describe('stored reads and own methods in build output (spec 009)', () => {
+  it('a stored read used only through ?. or comparisons is detection', () => {
+    const findings = scan('function f() { var d = window.navigation; if (d?.currentEntry) return d.currentEntry; }').filter((f) => f.feature === 'api.Window.navigation');
+    expect(findings.map((f) => f.guarded)).toEqual([true]);
+  });
+
+  it('a method name the bundle defines itself stays probable', () => {
+    const output = (code: string) => analyzeSource('bundle.js', code, { kind: 'output' }).findings;
+    const own = output('class L { toArray() { return []; } } function g(a) { return a.toArray(); }').filter((f) => f.feature === 'javascript.builtins.Iterator.toArray');
+    expect(own.map((f) => f.confidence)).toEqual(['probable']);
+    const builtIn = output('function g(a) { return a.toArray(); }').filter((f) => f.feature === 'javascript.builtins.Iterator.toArray');
+    expect(builtIn.map((f) => f.confidence)).toEqual(['certain']);
+    // A wrapper that forwards to the built-in (Vue's reactive arrays) is not an own method.
+    const wrapped = output('const i = { toSorted(e) { return raw(this).toSorted(e); } }; function g(a) { return a.toSorted(); }').filter((f) => f.feature === 'javascript.builtins.Array.toSorted');
+    expect(wrapped.every((f) => f.confidence === 'certain')).toBe(true);
+  });
+});
+
+describe('else branches of checks (spec 009)', () => {
+  it('guards the else branch of a test for absence', () => {
+    expect(scan('const s = "function" != typeof navigator.share ? null : (e) => navigator.share(e);').filter((f) => f.feature === 'api.Navigator.share').every((f) => f.guarded)).toBe(true);
+    expect(scan('if (!navigator.share) copy(); else navigator.share(d);').filter((f) => f.feature === 'api.Navigator.share').every((f) => f.guarded)).toBe(true);
+    expect(scan('if (navigator.share) a(); else navigator.share(d);').filter((f) => f.feature === 'api.Navigator.share').map((f) => f.guarded)).toContain(false);
+  });
+});
+
+describe('compiled optional chaining (spec 009)', () => {
+  const guarded = (code: string, feature: string) => scan(code).filter((f) => f.feature === feature).map((f) => f.guarded);
+  it('an assignment that only feeds a test is detection', () => {
+    expect(guarded('let e; const l = null == (e = globalThis.trustedTypes) ? void 0 : e.emptyHTML;', 'api.trustedTypes')).toEqual([true]);
+    expect(guarded('let c; (c = window.navigation) && (c = c.activation);', 'api.Window.navigation')).toEqual([true]);
+  });
+  it('an assignment used as a value still counts', () => {
+    expect(guarded('let c; c = window.navigation; c.navigate("/");', 'api.Window.navigation')).toEqual([false]);
+  });
+});
+
+describe('stored checks compared with undefined (spec 009)', () => {
+  it('guards uses after an early exit on the stored read being undefined', () => {
+    const code = 'function m(t) { let r = window.trustedTypes; if (void 0 === r) return t; return r.createPolicy("x", {}); }';
+    expect(scan(code).filter((f) => f.feature.startsWith('api.TrustedTypePolicyFactory') || f.feature === 'api.trustedTypes').every((f) => f.guarded)).toBe(true);
+    const unchecked = 'function m(t) { let r = window.trustedTypes; if (void 0 === t) return t; return r.createPolicy("x", {}); }';
+    expect(scan(unchecked).filter((f) => f.feature === 'api.trustedTypes').some((f) => !f.guarded)).toBe(true);
+  });
+});
+
+describe('minified checks (spec 009)', () => {
+  const guarded = (code: string, feature: string) => scan(code).filter((f) => f.feature === feature).map((f) => f.guarded);
+  it("'u' > typeof X is typeof X !== 'undefined'", () => {
+    expect(guarded('const n = "u" > typeof trustedTypes ? trustedTypes : void 0;', 'api.trustedTypes').every(Boolean)).toBe(true);
+    expect(guarded('if ("u" < typeof structuredClone) throw 0; else structuredClone(x);', 'api.structuredClone').every(Boolean)).toBe(true);
+    expect(guarded('const n = "u" < typeof trustedTypes ? trustedTypes : void 0;', 'api.trustedTypes')).toContain(false);
+  });
+  it('a getter whose result is only tested', () => {
+    expect(guarded('function l() { return window.trustedTypes; } function c(e) { return l()?.isHTML(e) ?? false; }', 'api.trustedTypes')).toEqual([true]);
+    expect(guarded('function l() { return window.trustedTypes; } function c() { return l().createPolicy("x"); }', 'api.trustedTypes')).toEqual([false]);
+    expect(guarded('function l(d) { return navigator.share(d); } function c(d) { return l(d)?.then(f); }', 'api.Navigator.share')).toEqual([false]);
+  });
+});
+

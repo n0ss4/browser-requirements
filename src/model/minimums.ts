@@ -20,7 +20,7 @@ export const isHtml = (f: { feature: string }) => f.feature.startsWith('html.');
 
 /** Not guarded, suppressed or (by default) polyfilled: the finding is a real requirement if confirmed. */
 const isRequirement = (f: Finding, options: CountOptions) =>
-  !f.guarded && !f.suppressed && (!f.polyfilled || options.includePolyfilled === true) && (options.css === 'count' || !isCss(f)) && (options.html === 'count' || !isHtml(f));
+  !f.guarded && !f.optional && !f.suppressed && (!f.polyfilled || options.includePolyfilled === true) && (options.css === 'count' || !isCss(f)) && (options.html === 'count' || !isHtml(f));
 
 /** A finding counts toward minimums only if certain and a requirement (data-model.md, M3 changes). */
 export const counts = (f: Finding, options: CountOptions = {}) => f.confidence === 'certain' && isRequirement(f, options);

@@ -25,10 +25,12 @@ New here? Start with **[Getting started](getting-started.md)**.
 10. [HTML pages](html.md): what your pages need (`<dialog>`, `popover`, `inert`), with their inline
     scripts and styles.
 11. [How the requirements moved](history.md): when and why each minimum changed, commit by commit.
+12. [Checking a published site](sites.md): the browsers any site needs, from its address, on the
+    command line or a web page you can host.
 
 ## Reference
 
-- [CLI reference](cli.md): `analyze`, `compare`, `check`, `manifest`, `guard`, every option, exit codes, environment variables.
+- [CLI reference](cli.md): `analyze`, `compare`, `check`, `manifest`, `guard`, `history`, `site`, `serve`, every option, exit codes, environment variables.
 - [Library API](api.md): `analyze()`, `analyzeOutput()`, `compare()`, `checkTargets()` and friends, with examples.
 - JSON schemas: [report](../schemas/report-1.json), [comparison](../schemas/comparison-1.json),
   [configuration](../schemas/config-1.json), [manifest](../schemas/manifest-1.json),

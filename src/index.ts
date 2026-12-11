@@ -4,6 +4,8 @@ export { PathNotFoundError } from './analysis/files.js';
 export { compare } from './model/compare.js';
 export { history, HistoryError, type HistoryOptions } from './analysis/history.js';
 export { formatHistory } from './output/history.js';
+export { analyzeUrl, type AnalyzeUrlOptions } from './remote/url.js';
+export { FetchError } from './remote/fetch.js';
 export { createManifest, manifestDiff, manifestErrors, ManifestError, readManifest } from './model/manifest.js';
 export { writeManifest } from './output/package-json.js';
 export { checkTargets, resolveTargets } from './model/targets.js';

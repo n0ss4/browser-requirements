@@ -135,6 +135,28 @@ const raised = result.entries.filter((e) => e.changes.some((c) => c.direction ==
 console.log(formatHistory(result, 'markdown'));
 ```
 
+## `analyzeUrl(address, options?): Promise<Report>`
+
+Downloads a published page, its scripts and stylesheets, and analyses them as build output
+([Checking a published site](sites.md)). Throws `FetchError` when the page can't be fetched; scripts and
+stylesheets that can't be fetched are listed in `skipped`.
+
+| Option | Type | Default | |
+| --- | --- | --- | --- |
+| `publicOnly` | `boolean` | `true` | Refuse addresses that resolve to private networks |
+| `userAgent` | `string` | a current desktop Chrome | |
+| `timeoutMs` | `number` | `10000` | Per file |
+| `maxBytes` | `number` | `5000000` | Per file, after decompression |
+| `maxFiles` | `number` | `60` | Scripts and stylesheets read |
+| `maxTotalBytes` | `number` | `25000000` | For the whole site |
+| `worksToday` | `boolean` | `true` | Features missing in a current browser are optional and don't count; partial support counts ([why](sites.md#a-site-that-works-today)) |
+| `browsers`, `includePolyfilled`, `usage`, `css`, `html` | | | As for `analyze` |
+
+```ts
+const report = await analyzeUrl('example.com');
+console.log(report.analyzed.url?.page, report.browsers.map((b) => `${b.browser} ${b.minimum}`));
+```
+
 ## `resolveTargets(query, root, configTargets?): TargetSet`
 
 Resolves browser targets the way `check` does: `query` if given, then `configTargets`, then the
@@ -265,7 +287,7 @@ import type {
   GuardData, GuardBrowser, GuardFeature, GuardPaths, Remedy, AfterFixes, Coverage, Audience, Usage,
   History, HistoryEntry, HistoryChange, HistoryOptions,
 } from 'browser-requirements';
-import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION, HISTORY_SCHEMA_VERSION } from 'browser-requirements'; // '1.7.0', '1.0.0', '1.2.0', '1.0.0'
+import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION, HISTORY_SCHEMA_VERSION } from 'browser-requirements'; // '1.8.0', '1.0.0', '1.2.0', '1.0.0'
 ```
 
 The JSON schemas are exported too, for validating reports in other tools:

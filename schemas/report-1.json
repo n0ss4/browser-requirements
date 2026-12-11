@@ -17,6 +17,11 @@
         "kind": { "enum": ["source", "output"] },
         "root": { "type": "string", "description": "Always '.', locations are relative to the analysis root" },
         "files": { "type": "integer", "minimum": 0 },
+        "url": {
+          "type": "object", "required": ["page", "userAgent"], "additionalProperties": false,
+          "description": "1.8.0: present only when a web address was analysed (spec 009): the page after redirects, and the User-Agent it was fetched with",
+          "properties": { "page": { "type": "string" }, "userAgent": { "type": "string" } }
+        },
         "build": {
           "type": "object", "required": ["tool", "excluded"], "additionalProperties": false,
           "description": "1.3.0: present only in reports produced by a build tool integration",
@@ -93,6 +98,7 @@
       "properties": {
         "includePolyfilled": { "type": "boolean" },
         "inheritDevDependencies": { "type": "boolean", "description": "1.2.0: devDependencies were followed when inheriting manifests" },
+        "worksToday": { "type": "boolean", "description": "1.8.0, site analysis: features missing in a current browser are optional and don't count (spec 009)" },
         "css": { "enum": ["report", "count"], "description": "1.6.0: CSS findings count toward the minimums (count) or only toward styles (report) (spec 006)" },
         "html": { "enum": ["report", "count"], "description": "1.7.0: HTML findings count toward the minimums (count) or only toward markup (report) (spec 007)" }
       }
@@ -229,6 +235,13 @@
         },
         "generated": { "$ref": "#/$defs/location", "description": "1.1.0: build-output position when location was mapped through a source map" },
         "polyfilled": { "$ref": "#/$defs/polyfillRef" },
+        "optional": {
+          "type": "object",
+          "description": "1.8.0, site analysis: the feature is missing in the current release of these browsers, so a site that works today uses it only where available; it doesn't count (spec 009)",
+          "required": ["missingIn"],
+          "additionalProperties": false,
+          "properties": { "missingIn": { "type": "array", "items": { "type": "string" }, "minItems": 1 } }
+        },
         "guarded": { "type": "boolean" },
         "suppressed": {
           "type": "object", "required": ["reason", "source"], "additionalProperties": false,

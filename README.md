@@ -40,6 +40,8 @@ code need?** Then it keeps that answer up to date on every pull request.
   minimums, because unsupported styles and markup degrade instead of breaking (or count them like code).
 - **Pull request comments** when a change raises or lowers a minimum, through a GitHub Action, and the
   **history** of when and why each minimum moved, commit by commit.
+- **Any published site**: `browser-requirements site example.com`, or a web page where you paste the
+  address (`browser-requirements serve`).
 - **A CI gate**: fail the build when the code needs more than the browsers you support.
 - **Build tool integrations**: plugins for Vite, Rollup, Rolldown, webpack, Rspack and esbuild, and an
   adapter for Next.js, so every production build ends with your minimums (and fails when they exceed your
@@ -101,6 +103,7 @@ webpack, Rspack, Rollup, Rolldown, esbuild, Next.js and other frameworks:
 | [Stylesheets](docs/css.md) | What your CSS needs, reported apart or counted |
 | [HTML pages](docs/html.md) | What your pages need, with their inline scripts and styles |
 | [How the requirements moved](docs/history.md) | When and why each minimum changed, commit by commit |
+| [Checking a published site](docs/sites.md) | The browsers any site needs, from its address, and the web page |
 | [CLI reference](docs/cli.md) | All commands, options and exit codes |
 | [Library API](docs/api.md) | Using it from JavaScript or TypeScript |
 | [Recipes](docs/recipes.md) | Short answers to common tasks |
