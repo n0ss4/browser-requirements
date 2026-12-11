@@ -98,21 +98,21 @@ a fake global object and happy-dom (research R9).
 
 **Goal**: `guard --write` / `--check`, the config key `guard` and the integration option `guard` keep the data file current.
 
-**Independent Test**: write the data for `tests/fixtures/guard`, add `structuredClone(x)`, `guard --check` exits 1 naming the changed browsers and `api.structuredClone`; after `--write`, `--check` exits 0.
+**Independent Test**: write the data for `tests/fixtures/guard`, add `Object.groupBy(...)`, `guard --check` exits 1 naming the changed browsers and `javascript.builtins.Object.groupBy`; after `--write`, `--check` exits 0.
 
 ### Tests for User Story 2
 
-- [ ] T018 [P] [US2] Extend `tests/unit/guard-data.test.ts` with `guardDiff(before, after)`: identical → `[]`; missing file (`before` undefined) → `{ file: "data", missing: true }`; changed minimum → `{ file: "data", browser, before, after, features }`; invalid `before` → one entry with the `guardErrors` reasons; key order never counts as a difference
-- [ ] T019 [P] [US2] Write `tests/integration/guard-cli.test.ts` running the built CLI (helpers in tests/integration/cli.ts) on a temp copy of `tests/fixtures/guard`: no mode prints the JSON to stdout; `--write` writes `browser-requirements.json` (and `--data <file>` elsewhere); writing twice is byte-identical; `--check` exit 0 when current, exit 1 with the lines from contracts/cli.md when out of date or missing; `--write --check` exit 2; config `guard.data` used and resolved relative to the config file; unknown key inside `guard` → exit 2; minimums equal `analyze --format json` (SC-002)
-- [ ] T020 [P] [US2] Extend `tests/contract/config-schema.test.ts` and `tests/unit/` config loading tests for `guard: { data?: string, script?: string }` (no other keys)
-- [ ] T021 [P] [US2] Write `tests/integration/integrations/guard.test.ts` with the hosts in tests/integration/integrations/hosts.ts (Vite and webpack at least): `guard: 'write'` writes the same file as `guard --kind output` on that build's output; `guard: 'check'` fails the build when out of date and passes when current; an invalid value (`guard: 'yes'`) is an options error; the build output is unchanged by the option
+- [X] T018 [P] [US2] Extend `tests/unit/guard-data.test.ts` with `guardDiff(before, after)`: identical → `[]`; missing file (`before` undefined) → `{ file: "data", missing: true }`; changed minimum → `{ file: "data", browser, before, after, features }`; invalid `before` → one entry with the `guardErrors` reasons; key order never counts as a difference
+- [X] T019 [P] [US2] Write `tests/integration/guard-cli.test.ts` running the built CLI (helpers in tests/integration/cli.ts) on a temp copy of `tests/fixtures/guard`: no mode prints the JSON to stdout; `--write` writes `browser-requirements.json` (and `--data <file>` elsewhere); writing twice is byte-identical; `--check` exit 0 when current, exit 1 with the lines from contracts/cli.md when out of date or missing; `--write --check` exit 2; config `guard.data` used and resolved relative to the config file; unknown key inside `guard` → exit 2; minimums equal `analyze --format json` (SC-002)
+- [X] T020 [P] [US2] Extend `tests/contract/config-schema.test.ts` and `tests/unit/` config loading tests for `guard: { data?: string, script?: string }` (no other keys)
+- [X] T021 [P] [US2] Write `tests/integration/integrations/guard.test.ts` with the hosts in tests/integration/integrations/hosts.ts (Vite and webpack at least): `guard: 'write'` writes the same file as `guard --kind output` on that build's output; `guard: 'check'` fails the build when out of date and passes when current; an invalid value (`guard: 'yes'`) is an options error; the build output is unchanged by the option
 
 ### Implementation for User Story 2
 
-- [ ] T022 [US2] Add `guardDiff` to src/model/guard.ts (canonical comparison as `manifestDiff` in src/model/manifest.ts) and export it from src/index.ts
-- [ ] T023 [US2] Add the `guard` key to src/config/load.ts and schemas/config-1.json (paths resolved relative to the config file; unknown keys rejected)
-- [ ] T024 [US2] Add the `guard [paths...]` command to src/bin/cli.ts per contracts/cli.md, sharing the analyse options with `manifest`; inherit dependencies by default (research R3); differences to stdout, diagnostics to stderr — makes T019 pass
-- [ ] T025 [US2] Add `guard?: 'write' | 'check' | false` to src/integrations/core.ts (`INTEGRATION_KEYS`, validation, a `runGuard` step after `runManifest`, analysing the output with inheritance on, paths from the config) and the Next.js adapter options in src/integrations/next.ts — makes T021 pass
+- [X] T022 [US2] Add `guardDiff` to src/model/guard.ts (canonical comparison as `manifestDiff` in src/model/manifest.ts) and export it from src/index.ts
+- [X] T023 [US2] Add the `guard` key to src/config/load.ts and schemas/config-1.json (paths resolved relative to the config file; unknown keys rejected)
+- [X] T024 [US2] Add the `guard [paths...]` command to src/bin/cli.ts per contracts/cli.md, sharing the analyse options with `manifest`; inherit dependencies by default (research R3); differences to stdout, diagnostics to stderr — makes T019 pass
+- [X] T025 [US2] Add `guard?: 'write' | 'check' | false` to src/integrations/core.ts (`INTEGRATION_KEYS`, validation, a `runGuard` step after `runManifest`, analysing the output with inheritance on, paths from the config) and the Next.js adapter options in src/integrations/next.ts — makes T021 pass
 
 **Checkpoint**: the data file is generated, committed and verified in CI and builds
 

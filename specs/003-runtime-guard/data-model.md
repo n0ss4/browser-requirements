@@ -34,10 +34,13 @@ construction. Same input → byte-identical file (keys sorted, 2-space indent, f
 | `untested` | `FeatureId[]` | limiting features without a probe |
 | `decidedBy` | `("identification" \| "features")[]` | methods that said unsupported; on support, those that ran |
 
-## GuardDiff (output of `guard --check`)
+## Differences (output of `guard --check`)
 
-One entry per difference: `{ file: "data" | "script", browser?, before?, after?, features? }`, or
-`{ file, missing: true }`. Printed one per line; empty means current.
+`guardDiff(before, after)` returns one line per difference, as `manifestDiff` does: a browser whose minimum
+changed (`safari: 16 → 17.4 (<features>)`), was added or removed (`absent`), or kept its minimum with other
+features; `schemaVersion`, `analyzed`, `datasets`; the features whose kind or probe changed; or
+`invalid: <reasons>` for a file that is not guard data. Empty means current. Missing files are reported by
+the caller.
 
 ## Unsupported markup (team's page)
 

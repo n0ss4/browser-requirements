@@ -95,3 +95,42 @@ export function guardErrors(value: unknown): string[] {
   }
   return errors;
 }
+
+/** JSON with object keys sorted, so key order never counts as a difference. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (isObject(value)) return `{${Object.keys(value).sort().filter((k) => value[k] !== undefined).map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+  return JSON.stringify(value) ?? 'null';
+}
+
+const formatMinimum = (m: GuardBrowser['minimum'] | undefined) => (m === undefined ? 'absent' : m === null ? 'any' : m);
+
+/**
+ * Why a committed data file is out of date with the computed one; empty when current (FR-003,
+ * contracts/cli.md). Ignores `generator.version` (a tool upgrade alone is not stale) and key order.
+ */
+export function guardDiff(before: unknown, after: GuardData): string[] {
+  const errors = guardErrors(before);
+  if (errors.length > 0) return [`invalid: ${errors.join('; ')}`];
+  const committed = before as GuardData;
+  const lines: string[] = [];
+  const ids = [...Object.keys(after.browsers), ...Object.keys(committed.browsers).filter((id) => !(id in after.browsers))];
+  for (const id of ids) {
+    const was = committed.browsers[id];
+    const now = after.browsers[id];
+    if (canonical(was) === canonical(now)) continue;
+    const from = formatMinimum(was?.minimum);
+    const to = formatMinimum(now?.minimum);
+    const features = now && now.limitedBy.length > 0 ? ` (${now.limitedBy.join(', ')})` : '';
+    if (from === to) lines.push(`${id}: ${to} (limited by ${now?.limitedBy.join(', ') || 'nothing'})`);
+    else lines.push(`${id}: ${from} → ${to}${features}`);
+  }
+  for (const field of ['schemaVersion', 'analyzed', 'datasets'] as const) {
+    if (canonical(committed[field]) !== canonical(after[field])) lines.push(`${field}: ${canonical(committed[field])} → ${canonical(after[field])}`);
+  }
+  if (committed.generator.name !== after.generator.name) lines.push(`generator.name: ${show(committed.generator.name)} → ${show(after.generator.name)}`);
+  const features = [...new Set([...Object.keys(after.features), ...Object.keys(committed.features)])].sort(byKey);
+  const changed = features.filter((id) => canonical(committed.features[id]) !== canonical(after.features[id]));
+  if (changed.length > 0) lines.push(`features: ${changed.join(', ')} differ${changed.length === 1 ? 's' : ''}`);
+  return lines;
+}

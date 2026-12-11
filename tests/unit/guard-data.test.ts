@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createGuardData, guardErrors } from '../../src/model/guard.js';
+import { createGuardData, guardDiff, guardErrors } from '../../src/model/guard.js';
 import { probeFor } from '../../src/data/probes.js';
 import { byId } from '../../src/data/features.js';
 import type { BrowserMinimum, Report } from '../../src/model/types.js';
@@ -145,5 +145,46 @@ describe('guardErrors', () => {
 
   it('accepts unknown properties (forward compatibility)', () => {
     expect(guardErrors({ ...valid, extra: true })).toEqual([]);
+  });
+});
+
+describe('guardDiff', () => {
+  const current = createGuardData(REPORT);
+  const copy = () => JSON.parse(JSON.stringify(current)) as typeof current;
+
+  it('is empty when nothing differs, whatever the key order or generator version', () => {
+    expect(guardDiff(copy(), current)).toEqual([]);
+    const reordered = { ...Object.fromEntries(Object.entries(copy()).reverse()), generator: { name: 'browser-requirements', version: '9.9.9' } };
+    expect(guardDiff(reordered, current)).toEqual([]);
+  });
+
+  it('names each browser whose minimum changed, with the features that now set it', () => {
+    const before = copy();
+    before.browsers.safari!.minimum = '15.4';
+    expect(guardDiff(before, current)).toEqual([`safari: 15.4 → 17 (${TO_SORTED}, ${GROUP_BY})`]);
+  });
+
+  it('reports browsers added or removed, and a different limitedBy at the same minimum', () => {
+    const before = copy();
+    delete before.browsers.chrome;
+    before.browsers.edge = { minimum: '79', limitedBy: [] };
+    before.browsers.safari!.limitedBy = [TO_SORTED];
+    expect(guardDiff(before, current)).toEqual([`chrome: absent → 117 (${GROUP_BY})`, `safari: 17 (limited by ${TO_SORTED}, ${GROUP_BY})`, 'edge: 79 → absent']);
+  });
+
+  it('reports changed features, datasets and analysed kind', () => {
+    const before = copy();
+    delete before.features[TO_SORTED]!.probe;
+    before.datasets['browser-compat-data'] = '8.0.0';
+    before.analyzed = 'source';
+    expect(guardDiff(before, current)).toEqual([
+      'analyzed: "source" → "output"',
+      'datasets: {"browser-compat-data":"8.0.0","web-features":"3.49.0"} → {"browser-compat-data":"8.1.12","web-features":"3.49.0"}',
+      `features: ${TO_SORTED} differs`,
+    ]);
+  });
+
+  it('explains an invalid file instead of comparing it', () => {
+    expect(guardDiff({ schemaVersion: '2.0.0' }, current)[0]).toMatch(/^invalid: unsupported schemaVersion 2\.0\.0/);
   });
 });

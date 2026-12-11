@@ -8,7 +8,7 @@ export { checkTargets, resolveTargets } from './model/targets.js';
 export { formatReport } from './output/index.js';
 export { formatComparison } from './output/comparison.js';
 export { ConfigError, loadConfig } from './config/load.js';
-export { createGuardData, guardErrors } from './model/guard.js';
+export { createGuardData, guardDiff, guardErrors } from './model/guard.js';
 export { GUARD_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, REPORT_SCHEMA_VERSION } from './model/types.js';
 export type {
   BrowserId,
@@ -23,6 +23,7 @@ export type {
   GuardBrowser,
   GuardData,
   GuardFeature,
+  GuardPaths,
   Inherited,
   InheritedPackage,
   Manifest,

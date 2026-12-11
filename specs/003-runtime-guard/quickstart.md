@@ -21,8 +21,8 @@ Expected: `browser-requirements.json` lists `safari` minimum `16` limited by
 `javascript.builtins.Array.toSorted` with probe `["Array","prototype","toSorted"]`; minimums equal
 `analyze src --format json` (SC-002). Running `--write` twice gives identical files.
 
-Add `structuredClone(x)` to `src/main.ts`, run `--check` again: exit `1`, the changed browsers are listed
-with `api.structuredClone`.
+Add `Object.groupBy(...)` to `src/main.ts`, run `--check` again: exit `1`, the changed browsers are listed
+with `javascript.builtins.Object.groupBy`.
 
 ## 2. In-app check (US1)
 
