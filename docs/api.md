@@ -115,6 +115,26 @@ const markdown = formatComparison(comparison, 'markdown');
 if (markdown) await postComment(markdown); // your own function
 ```
 
+## `history(options): Promise<History>` and `formatHistory(history, format)`
+
+The minimums at each commit that touched `paths`, oldest first, read from git without checking anything
+out ([How the requirements moved](history.md)). Throws `HistoryError` outside a git repository.
+
+| Option | Type | Default | |
+| --- | --- | --- | --- |
+| `paths` | `string[]` | `['.']` | As for `analyze` |
+| `root` | `string` | `process.cwd()` | A directory inside the repository; paths are relative to it |
+| `revision` | `string` | `'HEAD'` | Where the history ends |
+| `max` | `number` | `20` | The newest commits analysed |
+| `since` | `string` | | As `git log --since` |
+| `browsers`, `ignore`, `includePolyfilled`, `config`, `usage`, `css`, `html` | | | As for `analyze`; `config` applies one file to every commit |
+
+```ts
+const result = await history({ paths: ['src'], max: 50 });
+const raised = result.entries.filter((e) => e.changes.some((c) => c.direction === 'raised'));
+console.log(formatHistory(result, 'markdown'));
+```
+
 ## `resolveTargets(query, root, configTargets?): TargetSet`
 
 Resolves browser targets the way `check` does: `query` if given, then `configTargets`, then the
@@ -243,8 +263,9 @@ import type {
   Origin, Polyfill, UnmappedFile, Manifest, Inherited, InheritedPackage, BrowserId, FeatureId, Support, Version,
   OutputUnit, BuildInfo, BuildTool, ExcludedOutput, AnalyzeOptions, AnalyzeOutputOptions,
   GuardData, GuardBrowser, GuardFeature, GuardPaths, Remedy, AfterFixes, Coverage, Audience, Usage,
+  History, HistoryEntry, HistoryChange, HistoryOptions,
 } from 'browser-requirements';
-import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.7.0', '1.0.0', '1.2.0'
+import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION, HISTORY_SCHEMA_VERSION } from 'browser-requirements'; // '1.7.0', '1.0.0', '1.2.0', '1.0.0'
 ```
 
 The JSON schemas are exported too, for validating reports in other tools:

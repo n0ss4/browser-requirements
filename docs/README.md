@@ -24,6 +24,7 @@ New here? Start with **[Getting started](getting-started.md)**.
    because unsupported styles degrade instead of breaking.
 10. [HTML pages](html.md): what your pages need (`<dialog>`, `popover`, `inert`), with their inline
     scripts and styles.
+11. [How the requirements moved](history.md): when and why each minimum changed, commit by commit.
 
 ## Reference
 
@@ -31,7 +32,7 @@ New here? Start with **[Getting started](getting-started.md)**.
 - [Library API](api.md): `analyze()`, `analyzeOutput()`, `compare()`, `checkTargets()` and friends, with examples.
 - JSON schemas: [report](../schemas/report-1.json), [comparison](../schemas/comparison-1.json),
   [configuration](../schemas/config-1.json), [manifest](../schemas/manifest-1.json),
-  [runtime guard data](../schemas/guard-1.json).
+  [runtime guard data](../schemas/guard-1.json), [history](../schemas/history-1.json).
 - [Manifest specification](manifest-spec.md): the `browserRequirements` format, for any tool to produce
   or read.
 

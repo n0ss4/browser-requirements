@@ -146,8 +146,9 @@ Windows machines is not the global average). Accept exports from common analytic
 ## 6. PR feedback
 
 > **Built**: the GitHub Action comments only when minimums change, and since specs 004 and 005 the
-> comment says how to fix each new feature and the estimated impact on users. Trend lines over the
-> project's history are not built.
+> comment says how to fix each new feature and the estimated impact on users. The project's history is
+> built for the next release: `history` lists the commits that moved a minimum, with the feature and line
+> ([How the requirements moved](history.md)).
 
 A GitHub Action that comments on pull requests only when the minimum requirements change:
 

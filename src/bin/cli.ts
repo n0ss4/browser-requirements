@@ -5,6 +5,7 @@ import { Command, CommanderError, InvalidArgumentError, Option } from 'commander
 import { analyze } from '../analysis/analyze.js';
 import { findConsumerPackage } from '../analysis/dependencies.js';
 import { PathNotFoundError } from '../analysis/files.js';
+import { history, HistoryError } from '../analysis/history.js';
 import { ConfigError, findConfig, loadConfig } from '../config/load.js';
 import { compare, reportErrors } from '../model/compare.js';
 import { createGuardData } from '../model/guard.js';
@@ -12,6 +13,7 @@ import { createManifest, manifestDiff, ManifestError, readManifest } from '../mo
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
 import type { CssMode, HtmlMode, Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
+import { formatHistory } from '../output/history.js';
 import { checkGuardFiles, guardFiles, guardJson, writeGuardFiles } from '../output/guard-files.js';
 import { formatReport } from '../output/index.js';
 import { targetWarnings } from '../output/summary.js';
@@ -301,12 +303,51 @@ program
     }
   });
 
+program
+  .command('history')
+  .description('Show how the minimums moved over the commits that touched the paths, and why')
+  .argument('[paths...]', 'files or directories to analyse at each commit', ['.'])
+  .addOption(new Option('--format <format>', 'output format').choices(['text', 'markdown', 'json']).default('text'))
+  .option('--output <file>', 'write the result to a file instead of stdout')
+  .option('--rev <revision>', 'revision the history ends at', 'HEAD')
+  .option('--max <n>', 'analyse at most this many commits, the newest (default: 20)', (v: string) => {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1) throw new InvalidArgumentError('must be a positive integer');
+    return n;
+  })
+  .option('--since <date>', 'only commits after this date (as git log --since)')
+  .option('--browsers <ids>', 'comma-separated BCD browser ids', list)
+  .option('--config <file>', "configuration file for every commit (default: each commit's own browser-requirements.config.json)")
+  .option('--ignore <glob>', 'extra ignore glob (repeatable)', collect)
+  .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
+  .option('--usage <audience>', 'audience for coverage: global, a country code (ES) or a browserslist stats file (default: global)')
+  .addOption(new Option('--css <mode>', 'stylesheets: report, count or off').choices(['report', 'count', 'off']))
+  .addOption(new Option('--html <mode>', 'HTML documents: report, count or off').choices(['report', 'count', 'off']))
+  .action(async (paths: string[], opts: { format: 'text' | 'markdown' | 'json'; output?: string; rev: string; max?: number; since?: string; browsers?: string[]; config?: string; ignore?: string[]; includePolyfilled?: boolean; usage?: string; css?: CssMode; html?: HtmlMode }) => {
+    if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
+    const result = await history({
+      paths,
+      revision: opts.rev,
+      ...(opts.max !== undefined ? { max: opts.max } : {}),
+      ...(opts.since ? { since: opts.since } : {}),
+      ...(opts.browsers ? { browsers: opts.browsers } : {}),
+      ...(opts.config ? { config: opts.config } : {}),
+      ...(opts.ignore ? { ignore: opts.ignore } : {}),
+      ...(opts.includePolyfilled ? { includePolyfilled: true } : {}),
+      ...(opts.usage ? { usage: opts.usage } : {}),
+      ...(opts.css ? { css: opts.css } : {}),
+      ...(opts.html ? { html: opts.html } : {}),
+    });
+    const color = !opts.output && opts.format === 'text' && shouldColor();
+    write(opts.output, formatHistory(result, opts.format, { color }));
+  });
+
 try {
   await program.parseAsync(process.argv);
 } catch (error) {
   if (error instanceof CommanderError) {
     process.exitCode = error.exitCode === 0 ? EXIT.ok : EXIT.usage;
-  } else if (error instanceof UsageError || error instanceof InvalidArgumentError || error instanceof ConfigError || error instanceof PathNotFoundError) {
+  } else if (error instanceof UsageError || error instanceof InvalidArgumentError || error instanceof ConfigError || error instanceof PathNotFoundError || error instanceof HistoryError) {
     process.stderr.write(`error: ${error.message}\n`);
     process.exitCode = EXIT.usage;
   } else {
