@@ -92,7 +92,8 @@
       "type": "object", "required": ["includePolyfilled"], "additionalProperties": false,
       "properties": {
         "includePolyfilled": { "type": "boolean" },
-        "inheritDevDependencies": { "type": "boolean", "description": "1.2.0: devDependencies were followed when inheriting manifests" }
+        "inheritDevDependencies": { "type": "boolean", "description": "1.2.0: devDependencies were followed when inheriting manifests" },
+        "css": { "enum": ["report", "count"], "description": "1.6.0: CSS findings count toward the minimums (count) or only toward styles (report) (spec 006)" }
       }
     },
     "inherited": {
@@ -111,10 +112,80 @@
         },
         "missing": { "type": "array", "items": { "$ref": "#/$defs/packageName" } }
       }
+    },
+    "remedies": {
+      "description": "1.4.0: how to remove each counting feature from the requirements, sorted by feature (spec 004)",
+      "type": "array", "items": { "$ref": "#/$defs/remedy" }
+    },
+    "coverage": { "description": "1.5.0: the share of an audience the minimums cover (spec 005)", "$ref": "#/$defs/coverage" },
+    "styles": {
+      "description": "1.6.0: minimums of the CSS findings alone, when they don't count toward browsers (spec 006)",
+      "type": "object", "required": ["browsers"], "additionalProperties": false,
+      "properties": { "browsers": { "type": "array", "items": { "$ref": "#/$defs/browserMinimum" } } }
     }
   },
   "$defs": {
-    "featureId": { "type": "string", "pattern": "^(javascript|api)\\.[A-Za-z0-9_.$-]+$" },
+    "audience": {
+      "type": "object", "required": ["kind", "name"], "additionalProperties": false,
+      "properties": { "kind": { "enum": ["global", "region", "file"] }, "name": { "type": "string" } }
+    },
+    "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+    "coverage": {
+      "type": "object", "required": ["audience", "data", "covered", "notCovered", "unknown", "browsers", "recoveries"], "additionalProperties": false,
+      "properties": {
+        "audience": { "$ref": "#/$defs/audience" },
+        "data": { "type": "string" },
+        "covered": { "$ref": "#/$defs/percent" },
+        "notCovered": { "$ref": "#/$defs/percent" },
+        "unknown": { "$ref": "#/$defs/percent" },
+        "browsers": {
+          "type": "array",
+          "items": { "type": "object", "required": ["browser", "notCovered"], "additionalProperties": false, "properties": { "browser": { "type": "string" }, "notCovered": { "$ref": "#/$defs/percent" } } }
+        },
+        "recoveries": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["feature", "share"], "additionalProperties": false,
+            "properties": {
+              "feature": { "$ref": "#/$defs/featureId" },
+              "share": { "$ref": "#/$defs/percent" },
+              "kind": { "enum": ["polyfill", "transpile", "guard"] },
+              "confidence": { "enum": ["certain", "likely"] }
+            }
+          }
+        }
+      }
+    },
+    "remedy": {
+      "type": "object", "required": ["feature", "kind", "confidence", "inProject", "dependencies"], "additionalProperties": false,
+      "properties": {
+        "feature": { "$ref": "#/$defs/featureId" },
+        "kind": { "enum": ["polyfill", "transpile", "guard"] },
+        "confidence": { "enum": ["certain", "likely"] },
+        "polyfill": {
+          "type": "object", "required": ["import", "packages", "installed"], "additionalProperties": false,
+          "properties": { "module": { "type": "string" }, "import": { "type": "string" }, "packages": { "type": "array", "items": { "$ref": "#/$defs/packageName" } }, "installed": { "type": "boolean" } }
+        },
+        "transpile": {
+          "type": "object", "required": ["by"], "additionalProperties": false,
+          "properties": { "by": { "enum": ["transpiler", "bundler"] }, "note": { "type": "string" } }
+        },
+        "guard": { "type": "object", "required": ["reason"], "additionalProperties": false, "properties": { "reason": { "enum": ["no-polyfill", "not-lowerable", "css-fallback", "css-undetectable"] } } },
+        "example": { "type": "string" },
+        "inProject": { "type": "boolean" },
+        "dependencies": { "type": "array", "items": { "$ref": "#/$defs/packageName" } },
+        "equivalent": {
+          "type": "object", "required": ["before", "after"], "additionalProperties": false,
+          "properties": { "before": { "type": "string" }, "after": { "type": "string" }, "condition": { "type": "string" } }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "polyfill" } } }, "then": { "required": ["polyfill"] } },
+        { "if": { "properties": { "kind": { "const": "transpile" } } }, "then": { "required": ["transpile"] } },
+        { "if": { "properties": { "kind": { "const": "guard" } } }, "then": { "required": ["guard"] } }
+      ]
+    },
+    "featureId": { "type": "string", "pattern": "^(javascript|api|css)\\.[A-Za-z0-9_.$-]+$" },
     "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
     "support": {
       "oneOf": [ { "$ref": "#/$defs/version" }, { "enum": ["not-supported", "unknown"] } ]

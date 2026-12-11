@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isStylesheet } from './css.js';
 import { SUPPORTED_EXTENSIONS } from './parse.js';
 
 export interface DiscoverOptions {
   root: string;
   kind: 'source' | 'output';
   ignore?: readonly string[];
+  /** Also stylesheets (spec 006). Default true. */
+  css?: boolean;
 }
 
 const ALWAYS_IGNORED = new Set(['.git']);
@@ -33,8 +36,9 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${re}(?:/.*)?$`);
 }
 
-const isSupported = (file: string) =>
-  !file.endsWith('.d.ts') && !file.endsWith('.d.mts') && !file.endsWith('.d.cts') && (SUPPORTED_EXTENSIONS as readonly string[]).includes(path.extname(file).toLowerCase());
+const isSupported = (file: string, css: boolean) =>
+  (css && isStylesheet(file)) ||
+  (!file.endsWith('.d.ts') && !file.endsWith('.d.mts') && !file.endsWith('.d.cts') && (SUPPORTED_EXTENSIONS as readonly string[]).includes(path.extname(file).toLowerCase()));
 
 /** A path given to the analysis does not exist. */
 export class PathNotFoundError extends Error {
@@ -58,7 +62,7 @@ export function discoverFiles(paths: readonly string[], options: DiscoverOptions
     if (relative && ignored(relative)) return;
     const stat = fs.statSync(absolute);
     if (stat.isFile()) {
-      if (isSupported(absolute)) found.add(relative);
+      if (isSupported(absolute, options.css ?? true)) found.add(relative);
       return;
     }
     if (!stat.isDirectory()) return;

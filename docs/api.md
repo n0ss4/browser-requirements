@@ -35,6 +35,8 @@ console.log(`Safari ${safari?.minimum} because of ${safari?.limitedBy.join(', ')
 | `includePolyfilled` | `boolean` | config, then `false` | Count polyfilled features |
 | `inherit` | `boolean` | config, then `true` | Merge dependencies' [compatibility manifests](manifests.md) |
 | `inheritDevDependencies` | `boolean` | config, then `false` | Also follow `devDependencies` when inheriting |
+| `usage` | `string` | config, then `'global'` | Audience for [coverage](reading-the-report.md#coverage): `'global'`, a country code, or a statistics file relative to `root` |
+| `css` | `'report' \| 'count' \| 'off'` | config, then `'report'` | [Stylesheets](css.md): own minimums in `report.styles`, counted like any feature, or not analysed |
 
 It throws `PathNotFoundError` (with the `path` as given) when a path doesn't exist, and `ConfigError` for an
 invalid configuration or a malformed inline suppression. Files that can't be
@@ -138,7 +140,38 @@ if (!check.met) {
 }
 ```
 
-`check.unknown` lists target browsers without data, which are never counted as met.
+`check.unknown` lists target browsers without data, which are never counted as met. Each violation has
+`afterFixes` (`{ minimum, limitedBy, met }`): the minimum left if every certain polyfill were added.
+
+## `loadUsage(audience, { root }): Usage` and `computeCoverage(report, usage): Coverage`
+
+The share of an audience the minimums cover ([Coverage](reading-the-report.md#coverage)). `analyze` already
+puts it in `report.coverage` (option `usage`); use these for another audience without re-analysing.
+
+```ts
+import { analyze, computeCoverage, loadUsage } from 'browser-requirements';
+
+const report = await analyze({ paths: ['dist'], kind: 'output' });
+for (const country of ['ES', 'US', 'JP']) {
+  console.log(country, computeCoverage(report, loadUsage(country, { root: process.cwd() })).covered);
+}
+```
+
+`loadUsage` throws `ConfigError` for an unknown country or an unreadable statistics file.
+
+## `remedyFor(feature, context): Remedy` and `remediesFor(findings, coreJsInstalled): Remedy[]`
+
+How to remove a feature from the requirements: the polyfill to import, whether it can be transpiled, or how
+to guard it ([Fixes](reading-the-report.md#fixes)). Reports carry them in `report.remedies`; these functions
+compute them for other findings. Pure.
+
+```ts
+import { remedyFor } from 'browser-requirements';
+
+const remedy = remedyFor('javascript.builtins.Array.toSorted', { findings: [], installed: false });
+// { kind: 'polyfill', confidence: 'certain', polyfill: { module: 'es.array.to-sorted',
+//   import: "import 'core-js/actual/array/to-sorted';", packages: [], installed: false }, … }
+```
 
 ## `loadConfig(path): Config` and `ConfigError`
 
@@ -208,9 +241,9 @@ import type {
   Report, Finding, BrowserMinimum, Comparison, TargetSet, TargetCheck, Config,
   Origin, Polyfill, UnmappedFile, Manifest, Inherited, InheritedPackage, BrowserId, FeatureId, Support, Version,
   OutputUnit, BuildInfo, BuildTool, ExcludedOutput, AnalyzeOptions, AnalyzeOutputOptions,
-  GuardData, GuardBrowser, GuardFeature, GuardPaths,
+  GuardData, GuardBrowser, GuardFeature, GuardPaths, Remedy, AfterFixes, Coverage, Audience, Usage,
 } from 'browser-requirements';
-import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.3.0', '1.0.0', '1.0.0'
+import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.6.0', '1.0.0', '1.1.0'
 ```
 
 The JSON schemas are exported too, for validating reports in other tools:

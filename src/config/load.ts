@@ -10,8 +10,8 @@ export class ConfigError extends Error {
   override name = 'ConfigError';
 }
 
-const FEATURE_PATTERN = /^(javascript|api)\.[A-Za-z0-9_.$-]+$/;
-const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies', 'next', 'guard']);
+const FEATURE_PATTERN = /^(javascript|api|css)\.[A-Za-z0-9_.$-]+$/;
+const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies', 'next', 'guard', 'usage', 'css']);
 const NEXT_KEYS = new Set(['summary', 'check', 'report', 'adapter', 'guard']);
 const GUARD_KEYS = new Set(['data', 'script']);
 const REPORT_KEYS = new Set(['json', 'text', 'markdown']);
@@ -51,6 +51,14 @@ export function validateConfig(value: unknown, source = 'configuration'): Config
     if (raw[key] === undefined) continue;
     if (typeof raw[key] !== 'boolean') throw new ConfigError(`${source}: "${key}" must be true or false`);
     config[key] = raw[key];
+  }
+  if (raw.usage !== undefined) {
+    if (typeof raw.usage !== 'string' || raw.usage.trim() === '') throw new ConfigError(`${source}: "usage" must be "global", a country code or a statistics file`);
+    config.usage = raw.usage;
+  }
+  if (raw.css !== undefined) {
+    if (raw.css !== 'report' && raw.css !== 'count' && raw.css !== 'off') throw new ConfigError(`${source}: "css" must be "report", "count" or "off"`);
+    config.css = raw.css;
   }
   if (raw.next !== undefined) config.next = validateNext(raw.next, `${source}: "next"`);
   if (raw.guard !== undefined) config.guard = validateGuard(raw.guard, `${source}: "guard"`);

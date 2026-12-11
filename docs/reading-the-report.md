@@ -114,6 +114,56 @@ A polyfill for this feature is in your code or bundle (core-js, an es-shims pack
 the feature everywhere in the analysis. `--include-polyfilled` counts them anyway. See
 [Analysing your build](build-output.md#polyfills).
 
+### Styles
+
+With `.css` files, a **Styles need …** line gives the browser versions that render the stylesheets as
+written, apart from the minimums above: unsupported styles are ignored, not fatal. See [Stylesheets](css.md).
+
+### Coverage
+
+Under the Baseline line, the share of users the minimums leave in:
+
+```text
+Covers 94.16% of global usage (caniuse-lite 1.0.30001830)
+  Left out: Chrome 1.55%, Safari on iOS 0.84%, Safari 0.80%
+  Most users recovered by: Document.startViewTransition 0.97% (guard, certain), Object.groupBy 0.35% (polyfill, certain)
+  Unknown: 2.03% (browsers without data)
+```
+
+- **Audience**: global usage by default, from the usage data browserslist installs (its version is shown,
+  so a result can be reproduced). `--usage ES` (or config `usage`) uses a country. For your own users, pass a
+  statistics file in [browserslist's format](https://github.com/browserslist/browserslist#custom-usage-data),
+  `{ "safari": { "17.0": 3.5, "16.6": 1.2 }, … }`, which exporters such as browserslist-ga produce from your
+  analytics. Shares are of the file's total.
+- **Left out**: the share of each browser below its minimum (largest first).
+- **Most users recovered by**: the features whose removal alone would recover the most users, with their
+  [fix](#fixes). Removing one can reveal the next: the list doesn't add up.
+- **Unknown**: browsers the tool has no data for (Opera Mini, UC Browser, …) and browsers outside the report.
+  Never counted as covered.
+
+The [one-line summary](cli.md#one-line-summary) ends with the share, and a
+[pull request comment](ci.md) adds the estimated impact of the change, when both reports used the same
+audience.
+
+### Fixes
+
+When a feature makes a target fail, `check` says how to remove it. `analyze --details` lists the same for
+the features that set a minimum. There are three kinds:
+
+| Kind | When | What it says |
+| --- | --- | --- |
+| polyfill | core-js, or a reviewed polyfill package, covers it | The exact line to add, e.g. `import 'core-js/actual/array/to-sorted';` (the narrowest core-js entry), other packages that cover it, and whether core-js is already a dependency |
+| transpile | Syntax that transpilers can lower | In your code: make the transpiler's targets include the browser. In a dependency: it is probably excluded from transpilation, and the option of your build tool that includes it (`transpilePackages` in Next.js, the loader's `exclude` in webpack and Rspack, `build.target` in Vite) |
+| guard | Nothing can be added: a Web API without a polyfill, or syntax no transpiler can lower (top-level await, the RegExp `d` flag, `BigInt`) | A feature-detection test the analysis recognises (`if ('startViewTransition' in document) { … }`), the version the target would need, and the [runtime guard](runtime-guard.md) |
+
+Each fix has a confidence. **certain**: the tool's own data proves it covers the feature (core-js `es.*`
+modules; for guards, that nothing can be added). **likely**: it depends on what the tool can't see, such as
+your transpiler's configuration, or a web polyfill that covers common cases but not every input
+(`structuredClone`). For a few built-ins, an exactly equivalent older expression is shown too:
+`arr.toSorted(cmp)` → `[...arr].sort(cmp)`.
+
+Fixes are advice: the tool never changes your code, dependencies or build configuration.
+
 ### Origin
 
 Where a finding's code comes from:
@@ -143,7 +193,7 @@ Abridged example:
 
 ```json
 {
-  "schemaVersion": "1.3.0",
+  "schemaVersion": "1.6.0",
   "tool": { "name": "browser-requirements", "version": "0.3.0" },
   "analyzed": { "kind": "source", "root": ".", "files": 3 },
   "datasets": { "browser-compat-data": "8.1.12", "web-features": "3.49.0", "core-js-compat": "3.51.0" },
@@ -177,7 +227,15 @@ Abridged example:
   "polyfills": [],
   "unmapped": [],
   "options": { "includePolyfilled": false, "inheritDevDependencies": false },
-  "inherited": { "status": "read", "packages": [], "withoutManifest": ["react"], "invalid": [], "missing": [] }
+  "inherited": { "status": "read", "packages": [], "withoutManifest": ["react"], "invalid": [], "missing": [] },
+  "remedies": [
+    {
+      "feature": "javascript.builtins.Array.toSorted", "kind": "polyfill", "confidence": "certain",
+      "polyfill": { "module": "es.array.to-sorted", "import": "import 'core-js/actual/array/to-sorted';", "packages": [], "installed": false },
+      "example": "'toSorted' in Array.prototype", "inProject": true, "dependencies": [],
+      "equivalent": { "before": "arr.toSorted(cmp)", "after": "[...arr].sort(cmp)" }
+    }
+  ]
 }
 ```
 
@@ -194,6 +252,9 @@ Abridged example:
 | `polyfills[]` | One entry per polyfilled feature: `via` (`package` or `pattern`), `package`, and `location`. |
 | `unmapped[]` | Build files without a usable source map, with `reason` and `detail`. |
 | `options` | Choices that change the minimums (`includePolyfilled`, `inheritDevDependencies`). |
+| `styles` | Since 1.6.0, with [stylesheets](css.md) in `report` mode: `browsers`, the minimums of the CSS findings alone, rows as in `browsers`. `options.css` says whether CSS findings count (`count`) or not (`report`). |
+| `coverage` | Since 1.5.0: `audience` (`kind`: `global`, `region` or `file`, and `name`), `data` (the usage data version, or `file`), `covered`, `notCovered` and `unknown` (percent, 2 decimals, summing to 100), `browsers` (`browser`, `notCovered`) and `recoveries` (`feature`, `share`, and the fix's `kind` and `confidence`). See [Coverage](#coverage). |
+| `remedies[]` | Since 1.4.0: one per feature that counts, sorted. `kind` (`polyfill`, `transpile`, `guard`), `confidence` (`certain`, `likely`), and per kind `polyfill` (`module`, `import`, `packages`, `installed`), `transpile` (`by`: `transpiler` or `bundler`, `note`) or `guard` (`reason`: `no-polyfill` or `not-lowerable`); `example` (a feature-detection test), `inProject`, `dependencies`, and `equivalent` (`before`, `after`, `condition`). See [Fixes](#fixes). |
 | `inherited` | Dependencies' manifests: `status` (`read`, `disabled`, `no-package-json`, `not-installed`), `packages` (each with its manifest path, `used`: `manifest` or `analysis`, its minimums, `limitedBy`, `missingBrowsers`, `datasets`, and `disagreements` when a bundled package's analysis differs from its manifest: `analysis-higher` or `analysis-lower`), `withoutManifest`, `invalid` (with the `reason`) and `missing`. |
 
 **Feature ids** are MDN browser-compat-data keys: `javascript.builtins.Array.toSorted`,

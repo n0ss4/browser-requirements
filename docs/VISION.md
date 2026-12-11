@@ -75,6 +75,13 @@ The best place for the check is the build, where the final code exists.
 
 ## 3. Close the loop with the transpiler
 
+> **Built in spec 004, for the next release.** See [Fixes](reading-the-report.md#fixes). Under each feature
+> that breaks a target, `check`, the plugins' gate and the PR comment say how to remove it: the narrowest
+> core-js import (from core-js's own entry table), whether the syntax can be transpiled and, for a
+> dependency, the build tool's option that includes it, or that nothing can be added and how to guard it;
+> with a confidence, and the minimum left after the certain polyfills. Only reviewed polyfill packages are
+> suggested, never names derived to recognise imports.
+
 Babel and SWC already lower *syntax* for the declared targets, and core-js can polyfill
 *built-ins*, but both trust the declared targets blindly. This tool can verify the result:
 
@@ -85,7 +92,7 @@ Babel and SWC already lower *syntax* for the declared targets, and core-js can p
 
 ## 4. Runtime guard: fail gracefully instead of blank pages
 
-> **Built in spec 003, for the next release.** See [Telling users their browser is too old](runtime-guard.md).
+> **Shipped in 0.4.0.** See [Telling users their browser is too old](runtime-guard.md).
 > Differences from the proposal below: the open questions are settled (both methods, user agent and
 > feature tests, and the result says which decided; the script ships no message of its own). The pre-app
 > script is generated with the data embedded (`guard --write --script`) instead of a fixed file, so it needs
@@ -122,6 +129,11 @@ with their real users.
 
 ## 5. Decisions with real users, not global averages
 
+> **Built in spec 005, for the next release.** See [Coverage](reading-the-report.md#coverage): the share of
+> an audience (global, a country, or the team's own browserslist statistics file) the minimums cover, what
+> each browser leaves out, and the features whose removal recovers the most users, with their fix. The
+> trend over time is not built: it needs historical usage data the tool doesn't have offline.
+
 Global usage statistics are a poor proxy for a specific audience (a B2B app on locked-down corporate
 Windows machines is not the global average). Accept exports from common analytics tools and compute:
 
@@ -133,6 +145,10 @@ Windows machines is not the global average). Accept exports from common analytic
 
 ## 6. PR feedback
 
+> **Built**: the GitHub Action comments only when minimums change, and since specs 004 and 005 the
+> comment says how to fix each new feature and the estimated impact on users. Trend lines over the
+> project's history are not built.
+
 A GitHub Action that comments on pull requests only when the minimum requirements change:
 
 > This PR raises the minimum Safari version from 15.4 to 16 (`toSorted` in `src/list/sort.ts:42`).
@@ -141,6 +157,10 @@ A GitHub Action that comments on pull requests only when the minimum requirement
 Trend lines over the project's history show when and why the requirements moved.
 
 ## 7. Beyond JavaScript
+
+> **CSS built in spec 006, for the next release.** See [Stylesheets](css.md): CSS features with their own
+> minimums by default, because unsupported styles degrade instead of breaking; `css: "count"` counts them.
+> HTML (`<dialog>`, `popover`) is not built yet.
 
 The same model (feature → per-browser minimum → limiting feature → location) applies to CSS
 (`:has()`, container queries, nesting) and HTML (`<dialog>`, `popover`). MDN browser-compat-data and

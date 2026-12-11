@@ -260,9 +260,9 @@ export const targetSourceLabel = (targets: TargetSet) => TARGET_SOURCES[targets.
 export function applyGate(report: Report, targets: TargetSet | undefined, check: boolean | string): GateResult {
   if (!targets) return { failed: false, warnings: [] };
   const result = checkTargets(report, targets);
-  const warnings = targetWarnings(result);
+  const warnings = targetWarnings(result, report.remedies);
   if (result.met || check === false) return { failed: false, warnings };
-  const text = trimEnd(targetCheckToText(targets, result, { sourceLabel: targetSourceLabel(targets) }));
+  const text = trimEnd(targetCheckToText(targets, result, { sourceLabel: targetSourceLabel(targets), ...(report.remedies ? { remedies: report.remedies } : {}), ...(report.analyzed.build ? { buildTool: report.analyzed.build.tool } : {}) }));
   return { failed: true, message: report.unmapped.length > 0 ? `${text}\n${unmappedGateNote(report.unmapped.length)}` : text, warnings };
 }
 

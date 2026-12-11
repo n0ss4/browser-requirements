@@ -1,6 +1,7 @@
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
-import type { Report, Support, TargetCheck } from '../model/types.js';
+import type { Remedy, Report, Support, TargetCheck } from '../model/types.js';
+import { audienceLabel } from './coverage.js';
 import { styler } from './style.js';
 
 export interface SummaryOptions {
@@ -47,23 +48,29 @@ export function reportToSummary(report: Report, options: SummaryOptions = {}): s
   const baseline = status === false ? 'Not Baseline' : `Baseline${year ? ` ${year}` : ''}`;
   const features = limitingFeatures(report);
   const limited = features.length === 0 ? '' : ` · limited by ${features.slice(0, MAX_FEATURES).join(', ')}${features.length > MAX_FEATURES ? ` (+${features.length - MAX_FEATURES} more)` : ''}`;
+  const covers = report.coverage ? ` · ${report.coverage.covered.toFixed(1)}% of ${audienceLabel(report.coverage, false)}` : '';
   const mark = warnings.length > 0 ? s('yellow', '⚠') : s('green', '✓');
-  const lines = [`${mark} ${s('bold', 'Runs on')} ${browsers} ${s('dim', `(${baseline}${limited})`)}`];
+  const lines = [`${mark} ${s('bold', 'Runs on')} ${browsers} ${s('dim', `(${baseline}${limited}${covers})`)}`];
   if (warnings.length > 0) lines.push(s('yellow', `  ⚠ ${warnings.join(' · ')}`));
   return `${lines.join('\n')}\n`;
 }
 
 /**
  * One warning per target that is not met, naming the features that set the minimum:
- * `Safari 16 exceeds target 15.4 (Array.prototype.toSorted)`.
+ * `Safari 16 exceeds target 15.4 (Array.prototype.toSorted)`; with remedies (spec 004), what the certain
+ * polyfills would leave: `… — 2 certain polyfills would pass` or `… would leave 18`.
  */
-export function targetWarnings(check: TargetCheck): string[] {
+export function targetWarnings(check: TargetCheck, remedies?: readonly Remedy[]): string[] {
+  const certain = new Set((remedies ?? []).filter((r) => r.kind === 'polyfill' && r.confidence === 'certain').map((r) => r.feature));
   return check.violations.map((v) => {
     const limiting = v.features.filter((id) => byId(id)?.support[v.browser] === v.minimum);
     const name = (id: string) => v.findings.find((f) => f.feature === id)?.name ?? byId(id)?.name ?? id;
     const names = [...limiting.map(name), ...(v.packages ?? []).map((p) => `${p.package} (manifest)`)];
     const shown = names.length > MAX_FEATURES ? [...names.slice(0, MAX_FEATURES), `+${names.length - MAX_FEATURES} more`] : names;
     const minimum = v.minimum === 'not-supported' ? 'is not supported by' : `${v.minimum} exceeds`;
-    return `${browserName(v.browser)} ${minimum} target ${v.target}${shown.length > 0 ? ` (${shown.join(', ')})` : ''}`;
+    const fixable = v.features.filter((id) => certain.has(id)).length;
+    const after = v.afterFixes;
+    const fixes = fixable > 0 && after ? ` — ${plural(fixable, 'certain polyfill', 'certain polyfills')} would ${after.met ? 'pass' : `leave ${after.minimum === 'not-supported' ? 'it unsupported' : after.minimum}`}` : '';
+    return `${browserName(v.browser)} ${minimum} target ${v.target}${shown.length > 0 ? ` (${shown.join(', ')})` : ''}${fixes}`;
   });
 }

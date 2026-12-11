@@ -10,7 +10,7 @@ import { compare, reportErrors } from '../model/compare.js';
 import { createGuardData } from '../model/guard.js';
 import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
-import type { Report } from '../model/types.js';
+import type { CssMode, Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
 import { checkGuardFiles, guardFiles, guardJson, writeGuardFiles } from '../output/guard-files.js';
 import { formatReport } from '../output/index.js';
@@ -19,6 +19,9 @@ import { writeManifest } from '../output/package-json.js';
 import { shouldColor } from '../output/style.js';
 import { targetCheckToText } from '../output/text.js';
 import { TOOL_VERSION } from '../version.js';
+
+/** What the target check text needs to suggest fixes (spec 004). */
+const remedyOptions = (report: Report) => ({ ...(report.remedies ? { remedies: report.remedies } : {}), ...(report.analyzed.build ? { buildTool: report.analyzed.build.tool } : {}) });
 
 const EXIT = { ok: 0, targetsNotMet: 1, stale: 1, usage: 2, internal: 3 } as const;
 
@@ -53,6 +56,8 @@ interface AnalyzeFlags {
   details?: boolean;
   includePolyfilled?: boolean;
   inheritDevDependencies?: boolean;
+  usage?: string;
+  css?: CssMode;
 }
 
 /** `--no-inherit` gives false; absent gives undefined so the config applies. */
@@ -77,7 +82,9 @@ function analyzeOptions(command: Command, withFormat: string[]): Command {
     .option('--details', 'text format: show next limiting features and all findings')
     .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
     .option('--no-inherit', "do not merge compatibility manifests published by dependencies")
-    .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests');
+    .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests')
+    .option('--usage <audience>', 'audience for coverage: global, a country code (ES) or a browserslist stats file (default: config usage, then global)')
+    .addOption(new Option('--css <mode>', 'stylesheets: report (own minimums), count (like any feature) or off (default: config css, then report)').choices(['report', 'count', 'off']));
 }
 
 analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json', 'summary']).action(
@@ -92,6 +99,8 @@ analyzeOptions(program.command('analyze').description('Compute the minimum brows
       includePolyfilled: opts.includePolyfilled,
       inherit: inheritFlag(command),
       inheritDevDependencies: opts.inheritDevDependencies,
+      usage: opts.usage,
+      css: opts.css,
     });
     const color = !opts.output && opts.format !== 'json' && shouldColor();
     write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
@@ -133,15 +142,17 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
       includePolyfilled: opts.includePolyfilled,
       inherit: inheritFlag(command),
       inheritDevDependencies: opts.inheritDevDependencies,
+      usage: opts.usage,
+      css: opts.css,
     });
     const check = checkTargets(report, targets);
     if (opts.format === 'json') {
       write(opts.output, `${JSON.stringify({ report, targetCheck: check }, null, 2)}\n`);
     } else if (opts.format === 'summary') {
-      write(opts.output, formatReport(report, 'summary', { color: !opts.output && shouldColor(), warnings: targetWarnings(check) }));
+      write(opts.output, formatReport(report, 'summary', { color: !opts.output && shouldColor(), warnings: targetWarnings(check, report.remedies) }));
     } else {
       const color = !opts.output && shouldColor();
-      write(opts.output, `${formatReport(report, 'text', { details: opts.details, color })}\n${targetCheckToText(targets, check, { color })}`);
+      write(opts.output, `${formatReport(report, 'text', { details: opts.details, color })}\n${targetCheckToText(targets, check, { color, ...remedyOptions(report) })}`);
     }
     process.exitCode = check.met ? EXIT.ok : EXIT.targetsNotMet;
   });

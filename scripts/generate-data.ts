@@ -39,7 +39,8 @@ if (warnings.length > 0) {
 }
 
 const coreJsModules = require('core-js-compat/modules') as string[];
-const polyfills = buildPolyfills({ coreJsModules, features });
+const coreJsEntries = require('core-js-compat/entries') as Record<string, string[]>;
+const polyfills = buildPolyfills({ coreJsModules, features, coreJsEntries });
 
 const output = {
   datasets: {

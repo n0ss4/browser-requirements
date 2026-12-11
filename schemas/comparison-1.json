@@ -25,7 +25,8 @@
               "type": "object", "required": ["feature", "findings"], "additionalProperties": false,
               "properties": {
                 "feature": { "$ref": "report-1.json#/$defs/featureId" },
-                "findings": { "type": "array", "items": { "$ref": "report-1.json#/$defs/finding" } }
+                "findings": { "type": "array", "items": { "$ref": "report-1.json#/$defs/finding" } },
+                "remedy": { "description": "1.4.0: how to remove a feature that raises the minimum, from the head report (spec 004)", "$ref": "report-1.json#/$defs/remedy" }
               }
             }
           },
@@ -54,6 +55,17 @@
       }
     },
     "errors": { "type": "array", "items": { "type": "string" } },
-    "warnings": { "type": "array", "items": { "type": "string" }, "description": "1.1.0: non-fatal differences between the reports, e.g. different options.includePolyfilled; 1.2.0: different inherited.status or new analysis-higher disagreements" }
+    "warnings": { "type": "array", "items": { "type": "string" }, "description": "1.1.0: non-fatal differences between the reports, e.g. different options.includePolyfilled; 1.2.0: different inherited.status or new analysis-higher disagreements; 1.5.0: coverage computed for different audiences" },
+    "coverage": {
+      "description": "1.5.0: coverage of both reports for the same audience and data; change = head - base (spec 005)",
+      "type": "object", "required": ["audience", "data", "base", "head", "change"], "additionalProperties": false,
+      "properties": {
+        "audience": { "$ref": "report-1.json#/$defs/audience" },
+        "data": { "type": "string" },
+        "base": { "$ref": "report-1.json#/$defs/percent" },
+        "head": { "$ref": "report-1.json#/$defs/percent" },
+        "change": { "type": "number", "minimum": -100, "maximum": 100 }
+      }
+    }
   }
 }

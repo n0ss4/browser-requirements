@@ -17,7 +17,7 @@ export interface Location {
   column: number;
 }
 
-export type FeatureKind = 'syntax' | 'builtin-global' | 'builtin-static' | 'builtin-instance' | 'web-api';
+export type FeatureKind = 'syntax' | 'builtin-global' | 'builtin-static' | 'builtin-instance' | 'web-api' | 'css';
 
 export interface BaselineInfo {
   status: 'high' | 'low' | false;
@@ -144,6 +144,12 @@ export interface Report {
   polyfills: Polyfill[];
   /** Sorted by file; always empty in source mode. */
   unmapped: UnmappedFile[];
+  /** One per distinct counting feature, sorted by feature (1.4.0, spec 004). */
+  remedies?: Remedy[];
+  /** The share of an audience the minimums cover (1.5.0, spec 005). */
+  coverage?: Coverage;
+  /** Minimums of the stylesheets, in `css: "report"` mode when there are CSS findings (1.6.0). */
+  styles?: Styles;
   /** Choices that change the minimums. */
   options: ReportOptions;
   /** Compatibility manifests inherited from dependencies (M4, FR-015). */
@@ -171,6 +177,16 @@ export interface ReportOptions {
   includePolyfilled: boolean;
   /** devDependencies were followed when inheriting manifests (1.2.0). */
   inheritDevDependencies: boolean;
+  /** CSS findings count toward the minimums (`count`) or only toward `styles` (`report`, default) (1.6.0). */
+  css?: CssMode;
+}
+
+/** How stylesheets are analysed (spec 006 FR-004). */
+export type CssMode = 'report' | 'count' | 'off';
+
+/** Minimums of the CSS findings alone, when they don't count (spec 006, report 1.6.0). */
+export interface Styles {
+  browsers: BrowserMinimum[];
 }
 
 /** One browser of a compatibility manifest (M4, contracts/manifest-spec.md). */
@@ -237,7 +253,8 @@ export interface Comparison {
     base: Support | null;
     head: Support | null;
     direction: Direction;
-    cause: { feature: FeatureId; findings: Finding[] }[];
+    /** `remedy` (1.4.0): for raised rows, from the head report's remedies (spec 004). */
+    cause: { feature: FeatureId; findings: Finding[]; remedy?: Remedy }[];
     /** Inherited manifests that newly set (raised) or no longer set (lowered) the minimum (1.2.0). */
     inheritedCause?: InheritedCause[];
   }[];
@@ -245,6 +262,8 @@ export interface Comparison {
   errors: string[];
   /** Non-fatal differences between the reports, e.g. different options. */
   warnings?: string[];
+  /** Coverage of both reports for the same audience and data (1.5.0, spec 005). `change` = head − base. */
+  coverage?: { audience: Audience; data: string; base: number; head: number; change: number };
 }
 
 export interface InheritedCause {
@@ -271,6 +290,8 @@ export interface TargetCheck {
     findings: Finding[];
     /** Inherited manifests that break the target (M4). */
     packages?: PackageRef[];
+    /** The minimum left after every certain polyfill (spec 004, research R7). */
+    afterFixes?: AfterFixes;
   }[];
   /** Target browsers without BCD data; never counted as met. */
   unknown: string[];
@@ -296,6 +317,10 @@ export interface Config {
   next?: NextOptions;
   /** Where the runtime guard's files are, relative to the configuration file (spec 003). */
   guard?: GuardPaths;
+  /** Audience for coverage: `global`, a country code, or a statistics file relative to the config (spec 005). */
+  usage?: string;
+  /** How stylesheets are analysed: `report` (default), `count` or `off` (spec 006). */
+  css?: CssMode;
 }
 
 /** `guard` in the configuration file (spec 003, contracts/cli.md). */
@@ -317,9 +342,66 @@ export interface NextOptions {
   guard?: 'write' | 'check' | false;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.3.0';
+export const REPORT_SCHEMA_VERSION = '1.6.0';
+
+/** Who coverage is computed for (spec 005, research R1). */
+export interface Audience {
+  kind: 'global' | 'region' | 'file';
+  /** `global`, a country code (`ES`), or the statistics file's path relative to the root. */
+  name: string;
+}
+
+/** The share of an audience the minimums cover (spec 005, data-model.md). Percentages, 2 decimals. */
+export interface Coverage {
+  audience: Audience;
+  /** `caniuse-lite <version>`, or `file` for a statistics file. */
+  data: string;
+  covered: number;
+  notCovered: number;
+  unknown: number;
+  /** Browsers that leave users out, largest first. */
+  browsers: { browser: BrowserId; notCovered: number }[];
+  /** Features whose removal alone would recover users, largest first. */
+  recoveries: { feature: FeatureId; share: number; kind?: Remedy['kind']; confidence?: Remedy['confidence'] }[];
+}
+
+/** How to remove a feature from the requirements (spec 004, data-model.md). */
+export interface Remedy {
+  feature: FeatureId;
+  kind: 'polyfill' | 'transpile' | 'guard';
+  /** certain: the tool's own data proves the remedy covers the feature (FR-002). */
+  confidence: 'certain' | 'likely';
+  polyfill?: {
+    /** core-js module, e.g. `es.array.to-sorted`; absent when only a reviewed package covers it. */
+    module?: string;
+    /** e.g. `import 'core-js/actual/array/to-sorted';` */
+    import: string;
+    /** Reviewed polyfill packages that also cover it, sorted. */
+    packages: string[];
+    /** core-js is a dependency of the analysed project. */
+    installed: boolean;
+  };
+  transpile?: { by: 'transpiler' | 'bundler'; note?: string };
+  /** CSS (spec 006): `css-fallback` can be detected with `@supports`; `css-undetectable` cannot. */
+  guard?: { reason: 'no-polyfill' | 'not-lowerable' | 'css-fallback' | 'css-undetectable' };
+  /** A feature-detection test the analysis recognises as a guard (research R6). */
+  example?: string;
+  /** Some counting finding is in the project's own code. */
+  inProject: boolean;
+  /** Packages with counting findings, sorted. */
+  dependencies: string[];
+  /** An exactly equivalent older expression (research R5). */
+  equivalent?: { before: string; after: string; condition?: string };
+}
+
+export interface AfterFixes {
+  minimum: Support | null;
+  /** Sorted. */
+  limitedBy: FeatureId[];
+  met: boolean;
+}
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
-export const GUARD_SCHEMA_VERSION = '1.0.0';
+export const GUARD_SCHEMA_VERSION = '1.1.0';
 
 /** One browser of the guard data file (spec 003, data-model.md). Equal to the report's row. */
 export interface GuardBrowser {
@@ -331,7 +413,8 @@ export interface GuardBrowser {
 
 /** A limiting feature of the guard data file (research R4). */
 export interface GuardFeature {
-  kind: 'syntax' | 'builtin' | 'api';
+  /** `css` (1.1.0): a stylesheet feature, counted with `css: "count"`; never probed, the version decides. */
+  kind: 'syntax' | 'builtin' | 'api' | 'css';
   /** Non-empty property path from the global object; absent when the feature cannot be tested safely. */
   probe?: string[];
 }

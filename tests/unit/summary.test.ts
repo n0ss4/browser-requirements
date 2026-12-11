@@ -9,10 +9,16 @@ const ESC = String.fromCharCode(27);
 
 describe('one-line summary (research R7)', () => {
   it('lists every browser minimum, the Baseline status and the limiting feature on one line', async () => {
-    const text = formatReport(await incident(), 'summary');
+    const { coverage: _, ...report } = await incident(); // global usage changes with the data: covered below
+    const text = formatReport(report, 'summary');
     expect(text).toBe(
       '✓ Runs on Chrome 110+ · Edge 110+ · Firefox 115+ · Safari 16+ · Safari on iOS 16+ · Samsung Internet 21.0+ · Opera 96+ · Chrome for Android 110+ · Firefox for Android 115+ (Baseline 2023 · limited by Array.prototype.toSorted)\n',
     );
+  });
+
+  it('ends with the coverage of the audience (spec 005)', async () => {
+    const report = await incident();
+    expect(formatReport(report, 'summary')).toContain(` · ${report.coverage!.covered.toFixed(1)}% of global usage)\n`);
   });
 
   it('renders browsers that never shipped a feature and browsers without a minimum', async () => {

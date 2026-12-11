@@ -30,6 +30,12 @@ function causes(features: readonly string[], report: Report): Row['cause'] {
   return features.map((feature) => ({ feature, findings: report.findings.filter((f) => f.feature === feature && counting(f)) }));
 }
 
+/** Raised causes carry the head report's remedy, when it has remedies (1.4.0, spec 004). */
+function withRemedies(cause: Row['cause'], head: Report): Row['cause'] {
+  const remedies = new Map((head.remedies ?? []).map((r) => [r.feature, r]));
+  return cause.map((c) => (remedies.has(c.feature) ? { ...c, remedy: remedies.get(c.feature)! } : c));
+}
+
 /** Features no longer limiting: when head polyfills them, the head findings name the polyfill (FR-013). */
 function loweredCauses(features: readonly string[], base: Report, head: Report): Row['cause'] {
   return features.map((feature) => {
@@ -107,7 +113,7 @@ export function compare(base: Report, head: Report): Comparison {
     if (diff < 0) {
       const limiting = h?.limitedBy ?? [];
       const fresh = limiting.filter((id) => !baseCounting.has(id));
-      return withInherited({ browser, base: from, head: to, direction: 'raised', cause: causes(fresh.length > 0 ? fresh : limiting, head) });
+      return withInherited({ browser, base: from, head: to, direction: 'raised', cause: withRemedies(causes(fresh.length > 0 ? fresh : limiting, head), head) });
     }
     if (diff > 0) {
       const limiting = b?.limitedBy ?? [];
@@ -127,6 +133,19 @@ export function compare(base: Report, head: Report): Comparison {
     warnings.push(`the reports were made with different inheritDevDependencies options (base ${inheritsDev(base)}, head ${inheritsDev(head)}), so only the code's own minimums were compared`);
   }
   warnings.push(...newDisagreements(base, head));
+  const coverage = coverageChange(base, head, warnings);
   const changed = browsers.some((b) => b.direction !== 'unchanged');
-  return { schemaVersion: REPORT_SCHEMA_VERSION, changed, browsers, datasets, errors: [], ...(warnings.length > 0 ? { warnings } : {}) };
+  return { schemaVersion: REPORT_SCHEMA_VERSION, changed, browsers, datasets, errors: [], ...(warnings.length > 0 ? { warnings } : {}), ...(coverage ? { coverage } : {}) };
+}
+
+/** Coverage before and after, when both reports measured the same audience with the same data (spec 005, R4). */
+function coverageChange(base: Report, head: Report, warnings: string[]): Comparison['coverage'] {
+  const b = base.coverage;
+  const h = head.coverage;
+  if (!b || !h) return undefined;
+  if (b.audience.kind !== h.audience.kind || b.audience.name !== h.audience.name || b.data !== h.data) {
+    warnings.push(`coverage was computed for different audiences or usage data (base ${b.audience.name}, ${b.data}; head ${h.audience.name}, ${h.data}), so no impact is estimated`);
+    return undefined;
+  }
+  return { audience: { ...h.audience }, data: h.data, base: b.covered, head: h.covered, change: Math.round((h.covered - b.covered) * 100) / 100 };
 }

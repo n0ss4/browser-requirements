@@ -3,11 +3,13 @@ import path from 'node:path';
 import { DEFAULT_BROWSERS } from '../data/browsers.js';
 import { byId, datasets } from '../data/features.js';
 import { computeBaseline } from '../model/baseline.js';
-import { computeMinimums, type CountOptions, type Inheritance } from '../model/minimums.js';
+import { computeMinimums, countsIn, isCss, type CountOptions, type Inheritance } from '../model/minimums.js';
+import { computeCoverage, loadUsage, type Usage } from '../model/coverage.js';
+import { remediesFor } from '../model/remedies.js';
 import { compareSupport } from '../model/version.js';
 import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
 import { applyConfigSuppressions, applyInlineSuppressions, parseInlineSuppressions } from '../config/suppressions.js';
-import { REPORT_SCHEMA_VERSION, type BrowserId, type BuildInfo, type Config, type Disagreement, type Finding, type Inherited, type Location, type Polyfill, type Report, type Support, type UnmappedFile } from '../model/types.js';
+import { REPORT_SCHEMA_VERSION, type BrowserId, type BuildInfo, type Config, type CssMode, type Disagreement, type Finding, type Inherited, type Location, type Polyfill, type Report, type Support, type UnmappedFile } from '../model/types.js';
 import { TOOL_VERSION } from '../version.js';
 import { addBundledPackages, findConsumerPackage, readDependencies, type DependencyGraph } from './dependencies.js';
 import { discoverFiles, globToRegExp } from './files.js';
@@ -16,7 +18,8 @@ import { originOf, type VersionCache } from './origin.js';
 import { parseFile } from './parse.js';
 import { decodeOrUnmapped, loadSourceMap, mapPosition, sourceLine, sourceText, type LoadedMap, type MapResult } from './sourcemaps.js';
 import { defaultMapDir, sortUnits, type OutputUnit } from './units.js';
-import { SNIPPET_MAX, analyzeSource } from './walk.js';
+import { SNIPPET_MAX, analyzeSource, type FileAnalysis } from './walk.js';
+import { analyzeCss, isStylesheet, type CommentSource } from './css.js';
 
 export interface AnalyzeOptions {
   /** Files or directories, relative to `root` or absolute. */
@@ -36,6 +39,10 @@ export interface AnalyzeOptions {
   inherit?: boolean;
   /** Also follow the analysed package's devDependencies when inheriting. Default: config, else false. */
   inheritDevDependencies?: boolean;
+  /** Audience for coverage: `global`, a country code, or a statistics file relative to `root` (spec 005). Default: config, else global. */
+  usage?: string;
+  /** Stylesheets: `report` (own minimums, default), `count` (like any feature) or `off` (spec 006). Default: config, else report. */
+  css?: CssMode;
 }
 
 const compareFindings = (a: Finding, b: Finding) =>
@@ -50,7 +57,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
   const paths = options.paths.length > 0 ? options.paths : ['.'];
   const kind = options.kind ?? 'source';
   const settings = resolveSettings(options, root, paths);
-  const files = discoverFiles(paths, { root, kind, ignore: [...(settings.config.ignore ?? []), ...(options.ignore ?? [])] });
+  const files = discoverFiles(paths, { root, kind, ignore: [...(settings.config.ignore ?? []), ...(options.ignore ?? [])], css: settings.css !== 'off' });
   // Code is read one file at a time, so only one file's text and AST are in memory (research R10).
   const units: PendingUnit[] = files.map((file) => ({ file, read: () => fs.readFileSync(path.join(root, file), 'utf8') }));
   return assembleReport(analyseUnits(units, kind, root, settings), kind, root, files.length, settings);
@@ -75,7 +82,7 @@ export async function analyzeOutput(options: AnalyzeOutputOptions): Promise<Repo
     seen.add(u.file);
   }
   const settings = resolveSettings(options, root, ['.']);
-  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)));
+  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)) && (settings.css !== 'off' || !isStylesheet(u.file)));
   const pending: PendingUnit[] = units.map((u) => ({
     file: u.file,
     read: () => u.code,
@@ -94,6 +101,12 @@ interface Settings {
   inheritDevDependencies: boolean;
   inheritance: DependencyGraph;
   consumer?: string;
+  /** core-js is a dependency of the analysed package (spec 004, research R8). */
+  coreJsInstalled: boolean;
+  /** The audience coverage is computed for (spec 005). */
+  usage: Usage;
+  /** How stylesheets are analysed (spec 006). */
+  css: CssMode;
   /** `ignore` from the configuration and the options, as patterns over root-relative paths. */
   ignore: RegExp[];
 }
@@ -105,7 +118,28 @@ function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: 
   const inheritDevDependencies = options.inheritDevDependencies ?? config.inheritDevDependencies ?? false;
   const { inheritance, consumer } = readInheritance(options.inherit ?? config.inherit ?? true, root, paths, browsers, inheritDevDependencies);
   const ignore = [...(config.ignore ?? []), ...(options.ignore ?? [])].map(globToRegExp);
-  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, ...(consumer ? { consumer } : {}) };
+  const coreJsInstalled = hasCoreJs(consumer ?? findConsumerPackage(root, paths));
+  // A file from the options is relative to root; one from the config, to the config file. Recorded relative to root.
+  const usage = options.usage !== undefined ? loadUsage(options.usage, { root }) : config.usage !== undefined ? relativeUsage(loadUsage(config.usage, { root: configDir }), configDir, root) : loadUsage('global', { root });
+  const css = options.css ?? config.css ?? 'report';
+  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, coreJsInstalled, usage, css, ...(consumer ? { consumer } : {}) };
+}
+
+/** A statistics file named in the config, recorded relative to the project root. */
+function relativeUsage(usage: Usage, configDir: string, root: string): Usage {
+  if (usage.audience.kind !== 'file') return usage;
+  return { ...usage, audience: { kind: 'file', name: path.relative(root, path.resolve(configDir, usage.audience.name)).split(path.sep).join('/') } };
+}
+
+/** core-js in the package's dependencies or devDependencies (research R8). */
+function hasCoreJs(packageJson: string | undefined): boolean {
+  if (!packageJson) return false;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(packageJson, 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+    return Boolean(pkg.dependencies?.['core-js'] ?? pkg.devDependencies?.['core-js']);
+  } catch {
+    return false;
+  }
 }
 
 /** A file waiting to be analysed. `map` undefined → looked up on disk (output only). */
@@ -140,7 +174,9 @@ function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', 
       continue;
     }
     // Each file's AST is dropped after this call (research R10).
-    const result = analyzeSource(file, code, { kind });
+    const result: Pick<FileAnalysis, 'findings' | 'errors' | 'specifiers' | 'installs'> & { parsed: CommentSource } = isStylesheet(file)
+      ? { ...analyzeCss(file, code), specifiers: [], installs: [] }
+      : analyzeSource(file, code, { kind });
     const firstError = result.errors[0];
     if (firstError) {
       out.skipped.push({ file, reason: `Syntax error at ${firstError.line}:${firstError.column}: ${firstError.message}` });
@@ -206,31 +242,38 @@ function mapOf(unit: PendingUnit, code: string, root: string): MapResult {
 
 function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: string, fileCount: number, settings: Settings, build?: BuildInfo): Report {
   const { findings, skipped, unmapped, polyfillCandidates, bundledPackages } = analysed;
-  const { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, consumer } = settings;
+  const { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, consumer, coreJsInstalled, usage } = settings;
+  // `off` analysed no stylesheet: recorded as `report`, the default, which leaves nothing out.
+  const css = settings.css === 'count' ? 'count' : 'report';
+  const counting: CountOptions = { includePolyfilled, css };
   findings.sort(compareFindings);
   const polyfills = mergePolyfills(polyfillCandidates);
   markPolyfilled(findings, polyfills);
   const suppressions = applyConfigSuppressions(findings, config.suppressions ?? [], root, configDir);
   if (kind === 'output' && consumer && bundledPackages.size > 0) {
     addBundledPackages(inheritance, bundledPackages, consumer, browsers, { root });
-    measureBundledPackages(inheritance, bundledPackages, findings, browsers, { includePolyfilled });
+    measureBundledPackages(inheritance, bundledPackages, findings, browsers, counting);
   }
 
-  return {
+  const report: Report = {
     schemaVersion: REPORT_SCHEMA_VERSION,
     tool: { name: 'browser-requirements', version: TOOL_VERSION },
     analyzed: { kind, root: '.', files: fileCount, ...(build ? { build } : {}) },
     datasets: { ...datasets },
-    browsers: computeMinimums(findings, browsers, byId, { includePolyfilled }, inheritance),
-    baseline: computeBaseline(findings, byId, { includePolyfilled }, inheritance),
+    browsers: computeMinimums(findings, browsers, byId, counting, inheritance),
+    baseline: computeBaseline(findings, byId, counting, inheritance),
     findings,
     suppressions,
     skipped,
     polyfills,
     unmapped,
-    options: { includePolyfilled, inheritDevDependencies },
+    options: { includePolyfilled, inheritDevDependencies, css },
     inherited: inheritance.inherited,
+    remedies: remediesFor(findings.filter(countsIn({ options: counting })), coreJsInstalled),
   };
+  const styleFindings = css === 'report' ? findings.filter(isCss) : [];
+  if (styleFindings.length > 0) report.styles = { browsers: computeMinimums(styleFindings, browsers, byId, { includePolyfilled, css: 'count' }) };
+  return { ...report, coverage: computeCoverage(report, usage) };
 }
 
 /** Dependencies' manifests for the package of the analysed code (FR-015, research R25). */
@@ -309,8 +352,9 @@ function applyOriginalInlineSuppressions(findings: Finding[], map: LoadedMap): v
   for (const [file, sourceFindings] of bySource) {
     const text = sourceText(map, file);
     if (text === undefined || !text.includes('browser-requirements-ignore')) continue;
-    const parsed = parseFile(file, text);
-    if (parsed.errors.length === 0) applyInlineSuppressions(sourceFindings, parseInlineSuppressions(file, parsed));
+    const { errors, parsed } = isStylesheet(file) ? analyzeCss(file, text) : { errors: [], ...{ parsed: parseFile(file, text) } };
+    const failed = errors.length > 0 || ('errors' in parsed && (parsed as { errors: unknown[] }).errors.length > 0);
+    if (!failed) applyInlineSuppressions(sourceFindings, parseInlineSuppressions(file, parsed));
   }
 }
 

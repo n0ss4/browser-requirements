@@ -1,9 +1,11 @@
 import Table from 'cli-table3';
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
-import type { BrowserMinimum, Disagreement, Finding, InheritedPackage, Location, PackageRef, Report, Support, TargetCheck, TargetSet } from '../model/types.js';
-import { countsIn } from '../model/minimums.js';
+import type { BrowserMinimum, BuildTool, Disagreement, Finding, InheritedPackage, Location, PackageRef, Remedy, Report, Styles, Support, TargetCheck, TargetSet } from '../model/types.js';
+import { countsIn, isCss } from '../model/minimums.js';
 import { compareSupport } from '../model/version.js';
+import { coverageLines } from './coverage.js';
+import { remedyLines } from './remedies.js';
 import { styler } from './style.js';
 
 export interface TextOptions {
@@ -11,6 +13,10 @@ export interface TextOptions {
   color?: boolean;
   /** Target check only: where the targets came from, in the caller's terms. Default: the CLI's (`from --targets`). */
   sourceLabel?: string;
+  /** Target check only: the report's remedies, shown under each blocking feature (spec 004). */
+  remedies?: readonly Remedy[];
+  /** Target check only: the build tool, for advice about dependencies (research R4). */
+  buildTool?: BuildTool;
 }
 
 const PLAIN_TABLE = {
@@ -43,6 +49,21 @@ function limitingFindings(row: BrowserMinimum, report: Report): Finding[] {
   const limiting = new Set(row.limitedBy);
   const counting = countsIn(report);
   return report.findings.filter((f) => limiting.has(f.feature) && counting(f));
+}
+
+/**
+ * The stylesheets' own minimums (spec 006 contracts/output.md): what browsers need to render the styles
+ * as written. Unsupported styles are ignored, not fatal, so they are not in the minimums above.
+ */
+function stylesLines(styles: Styles, findings: readonly Finding[], s: ReturnType<typeof styler>): string[] {
+  const needs = styles.browsers.filter((b) => b.minimum !== null).map((b) => `${browserName(b.browser)} ${b.minimum === 'not-supported' ? '✗' : b.minimum}`);
+  if (needs.length === 0) return [];
+  const limiting = [...new Set(styles.browsers.flatMap((b) => b.limitedBy))].map((id) => featureName(id, findings));
+  const more = limiting.length > 3 ? ` +${limiting.length - 3} more` : '';
+  return [
+    `Styles need ${needs.join(' · ')} ${s('dim', `(limited by ${limiting.slice(0, 3).join(', ')}${more})`)}`,
+    s('dim', "  Browsers below ignore these styles: the page runs but looks different. --css count makes them requirements."),
+  ];
 }
 
 /** Human-readable report (contracts/cli.md). */
@@ -90,6 +111,8 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
 
   const { status, year } = report.baseline;
   lines.push(status === false ? 'Not Baseline' : `Baseline${year ? ` ${year}` : ''} (${status === 'high' ? 'widely available' : 'newly available'})`);
+  if (report.coverage) lines.push(...coverageLines(report.coverage, findings));
+  if (report.styles) lines.push(...stylesLines(report.styles, findings, s));
 
   const rising = report.browsers.filter((b) => b.couldRiseTo);
   if (rising.length > 0) {
@@ -166,6 +189,9 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
     if (row.couldRiseTo) out.push(s('yellow', `  could rise to ${formatSupport(row.couldRiseTo.version)} (${featureName(row.couldRiseTo.feature, report.findings)}, probable)`));
   }
 
+  const fixes = fixDetails(report, s);
+  if (fixes.length > 0) out.push('', s('bold', 'Fixes for the limiting features'), ...fixes, '');
+
   for (const p of report.polyfills) {
     const how = p.via === 'package' ? `by ${p.package}` : 'by an install pattern at';
     const name = featureName(p.feature, report.findings);
@@ -177,6 +203,7 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
     for (const f of report.findings) {
       const notes = [
         f.guarded ? 'guarded' : '',
+        isCss(f) && report.options.css !== 'count' ? 'style, not counted' : '',
         f.suppressed ? `suppressed: ${f.suppressed.reason}` : '',
         f.polyfilled ? `polyfilled${f.polyfilled.package ? ` (${f.polyfilled.package})` : ''}` : '',
         f.generated ? `built at ${position(f.generated)}` : '',
@@ -186,6 +213,24 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
     out.push('', s('bold', 'Findings'), table.toString());
   }
   for (const skip of report.skipped) out.push(s('dim', `skipped ${skip.file}: ${skip.reason}`));
+  return out;
+}
+
+/** The remedy of each feature that sets a minimum, for the first browser it limits (spec 004, FR-010). */
+function fixDetails(report: Report, s: ReturnType<typeof styler>): string[] {
+  const remedies = new Map((report.remedies ?? []).map((r) => [r.feature, r]));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const row of report.browsers) {
+    for (const id of row.limitedBy) {
+      const remedy = remedies.get(id);
+      if (!remedy || seen.has(id)) continue;
+      seen.add(id);
+      out.push(`  ${featureName(id, report.findings)}`);
+      const context = { browser: row.browser, support: byId(id)?.support[row.browser], ...(report.analyzed.build ? { tool: report.analyzed.build.tool } : {}), installHint: out.length === 1 };
+      for (const line of remedyLines(remedy, context)) out.push(s('cyan', `    ${line}`));
+    }
+  }
   return out;
 }
 
@@ -206,13 +251,28 @@ export function targetCheckToText(targets: TargetSet, check: TargetCheck, option
     lines.push(s('red', `✗ ${browserName(v.browser)} ${v.target}: needs ${formatSupport(v.minimum)}`));
     const demand = (id: string) => byId(id)?.support[v.browser] ?? 'unknown';
     const ordered = [...v.features].sort((a, b) => compareSupport(demand(b), demand(a)));
+    const remedies = new Map((options.remedies ?? []).map((r) => [r.feature, r]));
+    let installHint = true;
     for (const id of ordered) {
       const uses = v.findings.filter((f) => f.feature === id);
       const support = byId(id)?.support[v.browser];
       lines.push(`    ${featureName(id, uses)}${support ? s('dim', ` (${browserName(v.browser)} ${formatSupport(support)})`) : ''}`);
       for (const f of uses) lines.push(s('dim', `      ${where(f)}  ${f.snippet}`));
+      const remedy = remedies.get(id);
+      if (!remedy) continue;
+      const hint = installHint && remedy.polyfill?.module !== undefined && !remedy.polyfill.installed;
+      if (hint) installHint = false;
+      for (const line of remedyLines(remedy, { browser: v.browser, target: v.target, support, ...(options.buildTool ? { tool: options.buildTool } : {}), installHint: hint })) lines.push(s('cyan', `      ${line}`));
     }
-    for (const p of v.packages ?? []) lines.push(`    ${packageLabel(p)} (manifest): ${p.features.map((id) => featureName(id, v.findings)).join(', ')}`);
+    for (const p of v.packages ?? []) {
+      lines.push(`    ${packageLabel(p)} (manifest): ${p.features.map((id) => featureName(id, v.findings)).join(', ')}`);
+      if (options.remedies) lines.push(s('cyan', `      fix: update or replace ${p.package}, or require ${browserName(v.browser)} ${formatSupport(v.minimum)}`));
+    }
+    const fixes = v.afterFixes;
+    if (fixes && options.remedies && v.features.some((id) => remedies.get(id)?.kind === 'polyfill' && remedies.get(id)?.confidence === 'certain')) {
+      const result = fixes.met ? s('green', '✓ would pass') : `${browserName(v.browser)} ${formatSupport(fixes.minimum)} (${fixes.limitedBy.map((id) => featureName(id, v.findings)).join(', ')})`;
+      lines.push(`    After these polyfills: ${result}`);
+    }
   }
   if (check.unknown.length > 0) lines.push(s('yellow', `No data, not checked: ${check.unknown.join(', ')}`));
   lines.push(check.met ? s('green', '✓ All targets met') : s('red', `${check.violations.length} target${check.violations.length === 1 ? '' : 's'} not met`));

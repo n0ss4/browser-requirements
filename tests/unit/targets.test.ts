@@ -59,7 +59,8 @@ describe('checkTargets (FR-009)', () => {
     const check = checkTargets(report([['safari', '16', [TO_SORTED]]]), set([{ browser: 'safari', version: '15' }]));
     expect(check.met).toBe(false);
     expect(check.violations).toEqual([
-      { browser: 'safari', target: '15', minimum: '16', features: [AT, TO_SORTED], findings: [finding(TO_SORTED, 3), finding(AT, 4)] },
+      // Both have certain core-js polyfills: nothing would remain (spec 004).
+      { browser: 'safari', target: '15', minimum: '16', features: [AT, TO_SORTED], findings: [finding(TO_SORTED, 3), finding(AT, 4)], afterFixes: { minimum: null, limitedBy: [], met: true } },
     ]);
   });
 
@@ -97,7 +98,7 @@ describe('checkTargets with inherited manifests (M4)', () => {
     const r = inheritedReport([['safari', '16', []]], [{ name: 'list-utils', safari: '16' }]);
     r.findings = [];
     const check = checkTargets(r, set([{ browser: 'safari', version: '15.4' }]));
-    expect(check.violations).toEqual([{ browser: 'safari', target: '15.4', minimum: '16', features: [], findings: [], packages: [{ package: 'list-utils', version: '2.0.0', features: [TO_SORTED] }] }]);
+    expect(check.violations).toEqual([{ browser: 'safari', target: '15.4', minimum: '16', features: [], findings: [], packages: [{ package: 'list-utils', version: '2.0.0', features: [TO_SORTED] }], afterFixes: { minimum: '16', limitedBy: [TO_SORTED], met: false } }]);
   });
 
   it('lists both code features and packages when both break the target', () => {
