@@ -10,6 +10,11 @@ Your source code is not what users run. Between the two, your build:
 
 Analysing the build output gives you the truth about what ships.
 
+> **Using Vite, Rollup, Rolldown, webpack, Rspack, esbuild or Next.js?** The
+> [build tool integrations](integrations.md) are the easiest way: one plugin, and every production build
+> ends with the minimums, with source maps handled for you. This page explains the analysis they run, and
+> how to run it yourself with the CLI.
+
 ## Quick start
 
 ```bash
@@ -55,8 +60,8 @@ strip comments, so without `sourcesContent` inline suppressions can't be seen.
 
 ### Enabling source maps in your bundler
 
-You don't need to deploy the maps: generate them for the analysis, and delete or keep them private
-afterwards if you prefer.
+Don't deploy the maps: they contain your source code. Generate them for the analysis, preferably hidden
+(not referenced from the bundles), and delete them or leave them out of the upload afterwards.
 
 | Tool | Setting |
 | --- | --- |
@@ -64,7 +69,7 @@ afterwards if you prefer.
 | webpack | `devtool: 'source-map'` (or `'hidden-source-map'`) |
 | esbuild | `--sourcemap` (or `sourcemap: true` in the JS API) |
 | Rollup | `output: { sourcemap: true }` |
-| Next.js | `productionBrowserSourceMaps: true` in `next.config.js`, then analyse `.next/static` |
+| Next.js | `productionBrowserSourceMaps: true` in `next.config.js`, then analyse `.next/static` (Next.js serves these maps publicly: delete `.next/static/**/*.map` after the analysis) |
 | Parcel | on by default for production builds |
 | tsc | `"sourceMap": true` in `tsconfig.json` |
 

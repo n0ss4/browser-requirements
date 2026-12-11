@@ -1,0 +1,1 @@
+{ "name": "framework-nuxt", "private": true, "type": "module", "scripts": { "build": "nuxt build" }, "dependencies": { "browser-requirements": "file:../../..", "nuxt": "^4.7.0", "vue": "^3" } }

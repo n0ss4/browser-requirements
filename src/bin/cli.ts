@@ -7,11 +7,14 @@ import { findConsumerPackage } from '../analysis/dependencies.js';
 import { PathNotFoundError } from '../analysis/files.js';
 import { ConfigError, findConfig, loadConfig } from '../config/load.js';
 import { compare, reportErrors } from '../model/compare.js';
+import { createGuardData } from '../model/guard.js';
 import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
 import type { Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
+import { checkGuardFiles, guardFiles, guardJson, writeGuardFiles } from '../output/guard-files.js';
 import { formatReport } from '../output/index.js';
+import { targetWarnings } from '../output/summary.js';
 import { writeManifest } from '../output/package-json.js';
 import { shouldColor } from '../output/style.js';
 import { targetCheckToText } from '../output/text.js';
@@ -77,8 +80,8 @@ function analyzeOptions(command: Command, withFormat: string[]): Command {
     .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests');
 }
 
-analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json']).action(
-  async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' }, command: Command) => {
+analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json', 'summary']).action(
+  async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' | 'summary' }, command: Command) => {
     if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
     const report = await analyze({
       paths,
@@ -90,7 +93,7 @@ analyzeOptions(program.command('analyze').description('Compute the minimum brows
       inherit: inheritFlag(command),
       inheritDevDependencies: opts.inheritDevDependencies,
     });
-    const color = !opts.output && opts.format === 'text' && shouldColor();
+    const color = !opts.output && opts.format !== 'json' && shouldColor();
     write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
   },
 );
@@ -107,9 +110,9 @@ program
     write(opts.output, formatComparison(comparison, opts.format));
   });
 
-analyzeOptions(program.command('check').description('Fail when the minimums exceed the browser targets'), ['text', 'json'])
+analyzeOptions(program.command('check').description('Fail when the minimums exceed the browser targets'), ['text', 'json', 'summary'])
   .option('--targets <query>', 'browserslist query (default: config targets, browserslist config, then "defaults")')
-  .action(async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json'; targets?: string }, command: Command) => {
+  .action(async (paths: string[], opts: AnalyzeFlags & { format: 'text' | 'json' | 'summary'; targets?: string }, command: Command) => {
     const root = process.cwd();
     const configFile = opts.config ? path.resolve(opts.config) : findConfig(root, paths);
     const config = configFile ? loadConfig(configFile) : {};
@@ -134,6 +137,8 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
     const check = checkTargets(report, targets);
     if (opts.format === 'json') {
       write(opts.output, `${JSON.stringify({ report, targetCheck: check }, null, 2)}\n`);
+    } else if (opts.format === 'summary') {
+      write(opts.output, formatReport(report, 'summary', { color: !opts.output && shouldColor(), warnings: targetWarnings(check) }));
     } else {
       const color = !opts.output && shouldColor();
       write(opts.output, `${formatReport(report, 'text', { details: opts.details, color })}\n${targetCheckToText(targets, check, { color })}`);
@@ -220,6 +225,65 @@ program
     }
     process.stderr.write(`browserRequirements in ${shown} is out of date:\n${diff.map((line) => `  ${line}`).join('\n')}\n`);
     process.exitCode = EXIT.stale;
+  });
+
+interface GuardFlags {
+  browsers?: string[];
+  kind?: 'source' | 'output';
+  config?: string;
+  ignore?: string[];
+  includePolyfilled?: boolean;
+  inheritDevDependencies?: boolean;
+  write?: boolean;
+  check?: boolean;
+  data?: string;
+  script?: string;
+}
+
+program
+  .command('guard')
+  .description("Write or check the runtime guard's data file (browser-requirements.json) and pre-app script")
+  .argument('[paths...]', 'files or directories to analyse', ['.'])
+  .option('--write', 'write the data file')
+  .option('--check', 'exit 1 when the data file is missing or out of date')
+  .option('--data <file>', 'data file (default: config guard.data, then browser-requirements.json)')
+  .option('--script <file>', 'also write or check the pre-app script, e.g. public/browser-guard.js (default: config guard.script)')
+  .option('--browsers <ids>', 'comma-separated BCD browser ids', list)
+  .addOption(new Option('--kind <kind>', 'what is being analysed (default: source)').choices(['source', 'output']))
+  .option('--config <file>', 'configuration file (default: browser-requirements.config.json, if present)')
+  .option('--ignore <glob>', 'extra ignore glob (repeatable)', collect)
+  .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
+  .option('--no-inherit', 'do not merge compatibility manifests published by dependencies')
+  .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests')
+  .action(async (paths: string[], opts: GuardFlags, command: Command) => {
+    if (opts.write && opts.check) throw new UsageError('--write and --check cannot be used together');
+    if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
+    const root = process.cwd();
+    const configFile = opts.config ? path.resolve(opts.config) : findConfig(root, paths);
+    const config = configFile ? loadConfig(configFile) : {};
+    // Unlike a manifest, the guard is about everything the app ships: dependencies included (research R3).
+    const report = await analyze({
+      paths,
+      root,
+      browsers: opts.browsers,
+      kind: opts.kind ?? 'source',
+      ignore: opts.ignore,
+      config: opts.config,
+      includePolyfilled: opts.includePolyfilled,
+      inherit: inheritFlag(command),
+      inheritDevDependencies: opts.inheritDevDependencies,
+    });
+    const data = createGuardData(report);
+    const files = guardFiles(root, config, configFile ? path.dirname(configFile) : undefined, { data: opts.data, script: opts.script });
+    if (opts.write) {
+      for (const message of writeGuardFiles(data, files, root)) process.stderr.write(`${message}\n`);
+    } else if (opts.check) {
+      const result = checkGuardFiles(data, files, root);
+      for (const message of result.messages) process.stderr.write(`${message}\n`);
+      if (!result.current) process.exitCode = EXIT.stale;
+    } else {
+      process.stdout.write(guardJson(data));
+    }
   });
 
 try {

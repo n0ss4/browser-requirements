@@ -5,8 +5,11 @@ import type { LoadedMap } from './sourcemaps.js';
 import type { Install, Specifier } from './walk.js';
 
 /** Package polyfills bundled into a build file: core-js modules and polyfill packages among the map's sources. */
-export function polyfillsFromSources(map: LoadedMap): Polyfill[] {
-  return map.sources.flatMap((file) => {
+export const polyfillsFromSources = (map: LoadedMap): Polyfill[] => polyfillsFromFiles(map.sources);
+
+/** Package polyfills among root-relative source files (a map's sources, or the modules a bundler reports). */
+export function polyfillsFromFiles(files: readonly string[]): Polyfill[] {
+  return files.flatMap((file) => {
     const found = featuresForSource(file);
     const location: Location = { file, line: 1, column: 1 };
     return found ? found.features.map((feature): Polyfill => ({ feature, via: 'package', package: found.package, location })) : [];
@@ -14,8 +17,11 @@ export function polyfillsFromSources(map: LoadedMap): Polyfill[] {
 }
 
 /** Names of the packages whose code a build file bundles: those under `node_modules/` among the map's sources (R27). */
-export function packagesFromSources(map: LoadedMap): string[] {
-  return [...new Set(map.sources.flatMap((file) => packageOf(file)?.name ?? []))];
+export const packagesFromSources = (map: LoadedMap): string[] => packagesFromFiles(map.sources);
+
+/** Names of the packages under `node_modules/` among root-relative source files. */
+export function packagesFromFiles(files: readonly string[]): string[] {
+  return [...new Set(files.flatMap((file) => packageOf(file)?.name ?? []))];
 }
 
 /** Package polyfills imported or required by an analysed file. */

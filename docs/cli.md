@@ -8,6 +8,7 @@ Commands:
   compare <base> <head>  Compare two JSON reports and show which minimums changed and why
   check [paths...]       Fail when the minimums exceed the browser targets
   manifest [paths...]    Compute the package's compatibility manifest (package.json browserRequirements)
+  guard [paths...]       Write or check the runtime guard's data file and pre-app script
 ```
 
 `browser-requirements --help`, `browser-requirements <command> --help` and `browser-requirements --version`
@@ -23,7 +24,7 @@ browser-requirements analyze [paths...] [options]
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--format <text\|json>` | `text` | `json` follows [the report schema](reading-the-report.md#the-json-report) |
+| `--format <text\|json\|summary>` | `text` | `json` follows [the report schema](reading-the-report.md#the-json-report); `summary` is [one line](#one-line-summary) |
 | `--output <file>` | stdout | Write the result to a file |
 | `--browsers <ids>` | the 9 [default browsers](configuration.md#browser-ids) | Comma-separated browser ids, e.g. `chrome,safari,safari_ios` |
 | `--kind <source\|output>` | `source` | `output` analyses [build output](build-output.md): source maps, package names, minified-code rule |
@@ -45,7 +46,21 @@ browser-requirements analyze src --details                       # everything
 browser-requirements analyze src --format json --output report.json
 browser-requirements analyze dist --kind output                  # what ships
 browser-requirements analyze src --no-inherit                    # your code only, without dependencies' manifests
+browser-requirements analyze dist --kind output --format summary # one line, for build logs
 ```
+
+### One-line summary
+
+`--format summary` prints the minimums on one line, the same line the
+[build tool integrations](integrations.md) print with `summary: 'line'`:
+
+```text
+$ browser-requirements analyze dist --kind output --format summary
+✓ Runs on Chrome 110+ · Edge 110+ · Firefox 115+ · Safari 16+ · Samsung Internet 21.0+ … (Baseline 2023 · limited by Array.prototype.toSorted)
+```
+
+Warnings (targets not met, files without source maps, invalid manifests) follow on indented lines starting
+with `⚠`, and the first character becomes `⚠`. `check` accepts it too; exit codes don't change.
 
 ### Inherited manifests
 
@@ -157,12 +172,43 @@ browser-requirements manifest dist --kind output --check    # in prepublishOnly 
   `--report`, they are taken from the report as they are, so make that report from the package folder.
 - The output is deterministic: keys in schema order, browsers in report order.
 
+## `guard`
+
+Computes the data of the [runtime guard](runtime-guard.md): per-browser minimums, the features that set
+them and how to test each one in a browser. Dependencies are inherited, as for `analyze`: the guard is about
+everything your app ships.
+
+```bash
+browser-requirements guard [paths...] [options]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--write` | off | Write the data file, and the pre-app script when `--script` or config `guard.script` is set |
+| `--check` | off | Exit `1` when the data file or the script is missing or out of date, and print what differs |
+| `--data <file>` | config `guard.data`, then `browser-requirements.json` | Where the data file goes |
+| `--script <file>` | config `guard.script` | Also write or check the [pre-app script](runtime-guard.md#3-before-the-app), e.g. `public/browser-guard.js` |
+| `--browsers`, `--kind`, `--config`, `--ignore`, `--include-polyfilled`, `--no-inherit`, `--inherit-dev-dependencies` | | As for `analyze` |
+
+```bash
+browser-requirements guard dist --kind output                                        # print the data
+browser-requirements guard dist --kind output --write --script public/browser-guard.js
+browser-requirements guard dist --kind output --check --script public/browser-guard.js # in CI
+```
+
+- `--write` and `--check` can't be combined (exit code `2`).
+- Messages of `--write` and `--check` go to standard error; without either, the data goes to standard output.
+- `--check` ignores `generator.version` and key order. The script is compared as text, so upgrading the
+  package (a new script) asks for a rewrite.
+- The minimums always equal those of `analyze` with the same options, and the output is deterministic.
+- The data file holds no paths of your project: it is safe to serve.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. For `check`: every target met |
-| `1` | `check`: at least one target not met. `manifest --check`: the manifest is missing or out of date |
+| `1` | `check`: at least one target not met. `manifest --check`: the manifest is missing or out of date. `guard --check`: the data file or script is missing or out of date |
 | `2` | Usage or configuration error: unknown option, a path that doesn't exist, invalid config, suppression without a reason, unreadable report |
 | `3` | Unexpected internal error (please [report it](https://github.com/n0ss4/browser-requirements/issues)) |
 

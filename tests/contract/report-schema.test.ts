@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, it, expect } from 'vitest';
-import { analyze, formatReport } from '../../src/index.js';
+import { analyze, analyzeOutput, formatReport } from '../../src/index.js';
 import { datasets } from '../../src/data/features.js';
 import { FIXTURES } from '../helpers.js';
 
@@ -29,10 +29,10 @@ describe('report contract (FR-016, FR-019)', () => {
     expect(a).toBe(b);
   });
 
-  it('build-output reports of the ship fixture validate (schema 1.2.0)', async () => {
+  it('build-output reports of the ship fixture validate (schema 1.3.0)', async () => {
     for (const dir of ['ship/dist', 'ship/dist-unmapped', 'ship/dist-webpack']) {
       const json = JSON.parse(formatReport(await analyze({ paths: [dir], root: FIXTURES, kind: 'output' }), 'json'));
-      expect(json.schemaVersion).toBe('1.2.0');
+      expect(json.schemaVersion).toBe('1.3.0');
       const valid = validate(json);
       expect(validate.errors ?? []).toEqual([]);
       expect(valid).toBe(true);
@@ -42,5 +42,18 @@ describe('report contract (FR-016, FR-019)', () => {
   it('records the generated dataset versions', async () => {
     const report = await analyze({ paths: ['incident'], root: FIXTURES });
     expect(report.datasets).toEqual(datasets);
+  });
+
+  it('reports from a build integration validate, with analyzed.build (1.3.0)', async () => {
+    const root = path.join(FIXTURES, 'ship');
+    const code = fs.readFileSync(path.join(root, 'dist', 'main.js'), 'utf8');
+    const map = fs.readFileSync(path.join(root, 'dist', 'main.js.map'), 'utf8');
+    const build = { tool: 'vite' as const, environment: 'client', excluded: [{ file: 'dist/server/entry.js', reason: 'server-output' as const }] };
+    const json = JSON.parse(formatReport(await analyzeOutput({ root, units: [{ file: 'dist/main.js', code, map }], build }), 'json'));
+    expect(json.analyzed.build).toEqual(build);
+    const valid = validate(json);
+    expect(validate.errors ?? []).toEqual([]);
+    expect(valid).toBe(true);
+    expect(validate({ ...json, analyzed: { ...json.analyzed, build: { ...build, tool: 'parcel' } } })).toBe(false);
   });
 });

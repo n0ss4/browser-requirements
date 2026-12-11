@@ -133,7 +133,7 @@ export interface SuppressionSummary {
 export interface Report {
   schemaVersion: string;
   tool: { name: 'browser-requirements'; version: string };
-  analyzed: { kind: 'source' | 'output'; root: '.'; files: number };
+  analyzed: { kind: 'source' | 'output'; root: '.'; files: number; build?: BuildInfo };
   datasets: Datasets;
   browsers: BrowserMinimum[];
   baseline: { status: 'high' | 'low' | false; year?: number };
@@ -148,6 +148,23 @@ export interface Report {
   options: ReportOptions;
   /** Compatibility manifests inherited from dependencies (M4, FR-015). */
   inherited: Inherited;
+}
+
+/** Build tools with an integration (spec 002). */
+export type BuildTool = 'vite' | 'rollup' | 'rolldown' | 'webpack' | 'rspack' | 'esbuild' | 'next';
+
+/** An output a build integration did not analyse, and why (report 1.3.0). */
+export interface ExcludedOutput {
+  file: string;
+  /** `nomodule-polyfill`: legacy polyfills loaded with `<script nomodule>`, which module-capable browsers never run. */
+  reason: 'server-output' | 'not-javascript' | 'excluded-by-option' | 'nomodule-polyfill';
+}
+
+/** Present only in reports produced by a build integration (report 1.3.0, research R9). */
+export interface BuildInfo {
+  tool: BuildTool;
+  environment?: string;
+  excluded: ExcludedOutput[];
 }
 
 export interface ReportOptions {
@@ -275,7 +292,57 @@ export interface Config {
   inherit?: boolean;
   /** Also follow the analysed package's devDependencies when inheriting (default false). */
   inheritDevDependencies?: boolean;
+  /** Options of the Next.js adapter, which Next.js loads by path (spec 002). */
+  next?: NextOptions;
+  /** Where the runtime guard's files are, relative to the configuration file (spec 003). */
+  guard?: GuardPaths;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.2.0';
+/** `guard` in the configuration file (spec 003, contracts/cli.md). */
+export interface GuardPaths {
+  /** The data file. Default `browser-requirements.json`. */
+  data?: string;
+  /** The pre-app script; without it no script is written or checked. */
+  script?: string;
+}
+
+/** `next` in the configuration file (spec 002, research R6). */
+export interface NextOptions {
+  summary?: 'full' | 'line' | false;
+  check?: boolean | string;
+  report?: { json?: string; text?: string; markdown?: string };
+  /** Another Next.js adapter (module specifier) to call after this one. */
+  adapter?: string;
+  /** Write or check the runtime guard's files after the build (spec 003). */
+  guard?: 'write' | 'check' | false;
+}
+
+export const REPORT_SCHEMA_VERSION = '1.3.0';
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
+export const GUARD_SCHEMA_VERSION = '1.0.0';
+
+/** One browser of the guard data file (spec 003, data-model.md). Equal to the report's row. */
+export interface GuardBrowser {
+  /** null = any version. */
+  minimum: Support | null;
+  /** Sorted. */
+  limitedBy: FeatureId[];
+}
+
+/** A limiting feature of the guard data file (research R4). */
+export interface GuardFeature {
+  kind: 'syntax' | 'builtin' | 'api';
+  /** Non-empty property path from the global object; absent when the feature cannot be tested safely. */
+  probe?: string[];
+}
+
+/** The guard data file, `browser-requirements.json` (spec 003, schemas/guard-1.json). */
+export interface GuardData {
+  schemaVersion: string;
+  generator: { name: string; version: string };
+  analyzed: 'source' | 'output';
+  datasets: Datasets;
+  browsers: Record<BrowserId, GuardBrowser>;
+  /** Exactly the union of every browser's `limitedBy`. */
+  features: Record<FeatureId, GuardFeature>;
+}

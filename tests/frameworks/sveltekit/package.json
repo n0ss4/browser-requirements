@@ -1,0 +1,1 @@
+{"name": "framework-sveltekit", "private": true, "type": "module", "scripts": {"build": "vite build"}, "devDependencies": {"browser-requirements": "file:../../..", "@sveltejs/kit": "^3", "@sveltejs/vite-plugin-svelte": "*", "svelte": "*", "vite": "^8"}}

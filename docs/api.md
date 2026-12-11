@@ -8,7 +8,7 @@ npm install --save-dev browser-requirements
 ```
 
 ```ts
-import { analyze, checkTargets, compare, formatComparison, formatReport, loadConfig, resolveTargets } from 'browser-requirements';
+import { analyze, analyzeOutput, checkTargets, compare, formatComparison, formatReport, loadConfig, resolveTargets } from 'browser-requirements';
 // also exported: ConfigError, PathNotFoundError, REPORT_SCHEMA_VERSION
 ```
 
@@ -41,16 +41,43 @@ invalid configuration or a malformed inline suppression. Files that can't be
 parsed don't throw: they end up in `report.skipped`, and a dependency's invalid manifest ends up in
 `report.inherited.invalid`.
 
+## `analyzeOutput(options): Promise<Report>`
+
+Analyses build output you already have in memory, for example inside your own build tool plugin. The
+[build tool integrations](integrations.md) use it. The report is the one `analyze({ kind: 'output' })`
+gives for the same files and maps on disk.
+
+```ts
+const report = await analyzeOutput({
+  root: process.cwd(),
+  units: [{ file: 'dist/main.js', code, map }],
+  build: { tool: 'esbuild', excluded: [] }, // optional: becomes report.analyzed.build
+});
+```
+
+`options` takes every `analyze` option except `paths` and `kind`, plus:
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `units` | `OutputUnit[]` | The emitted JavaScript files: `file` (path relative to `root`, POSIX, unique), `code`, and optionally `map` (source map JSON text or object; `null` means "no source map") and `mapDir` (the absolute folder the map's `sources` are relative to; default: the folder of `file`). Without `map`, the map is looked up on disk as for `analyze`. Optionally `modules`: the source modules the bundler put in the file (absolute or root-relative paths; virtual ids are ignored), used only when the file has no map, to recognise bundled polyfill packages and dependencies. |
+| `build` | `BuildInfo` | `{ tool, environment?, excluded }`, copied to `report.analyzed.build`. |
+
+Units are sorted by `file`, so the result doesn't depend on the order you pass them in. Two units with the
+same `file` throw `ConfigError`.
+
 ## `formatReport(report, format, options?): string`
 
-Turns a report into the CLI's text or JSON output.
+Turns a report into the CLI's text, JSON or one-line summary output.
 
 ```ts
 process.stdout.write(formatReport(report, 'text', { details: true, color: false }));
 fs.writeFileSync('report.json', formatReport(report, 'json'));
+console.log(formatReport(report, 'summary'));
+// ✓ Runs on Chrome 110+ · Edge 110+ · Firefox 115+ · Safari 16+ … (Baseline 2023 · limited by Array.prototype.toSorted)
 ```
 
-`options` applies to `'text'`: `details` (like `--details`) and `color` (ANSI colours, off by default).
+`options` for `'text'`: `details` (like `--details`) and `color` (ANSI colours, off by default). For
+`'summary'`: `color`, and `warnings`, extra lines shown under the summary (for example, targets not met).
 
 ## `compare(base, head): Comparison`
 
@@ -153,14 +180,37 @@ if (stale.length > 0) fs.writeFileSync('package.json', writeManifest(text, manif
 | `writeManifest(text, manifest)` | The `package.json` text with `browserRequirements` set, formatting kept |
 | `manifestDiff(published, computed)` | One line per difference (`safari: 15.4 → 16`), ignoring `generator.version` and key order |
 
+## Runtime guard
+
+Functions behind the [`guard` command](cli.md#guard), and the browser-side check.
+
+```ts
+import { analyze, createGuardData, guardDiff, guardScript } from 'browser-requirements';
+
+const data = createGuardData(await analyze({ paths: ['dist'], kind: 'output' })); // agrees with the report
+const script = guardScript(data);                                                 // the ES5 pre-app script
+```
+
+| Function | Returns |
+| --- | --- |
+| `createGuardData(report)` | The `GuardData` of the analysed code: minimums, limiting features and their tests |
+| `guardErrors(value)` | Why a value is not valid guard data (`[]` when valid); unknown properties are accepted |
+| `guardDiff(committed, computed)` | One line per difference (`safari: 16 → 17.4 (…)`), ignoring `generator.version` and key order |
+| `guardScript(data)` | The self-contained pre-app script, safe to serve and to inline in a `<script>` element |
+
+In the browser, `browser-requirements/browser` exports `checkBrowser(data, options?)`; see
+[Telling users their browser is too old](runtime-guard.md#2-inside-the-app).
+
 ## Types and constants
 
 ```ts
 import type {
   Report, Finding, BrowserMinimum, Comparison, TargetSet, TargetCheck, Config,
   Origin, Polyfill, UnmappedFile, Manifest, Inherited, InheritedPackage, BrowserId, FeatureId, Support, Version,
+  OutputUnit, BuildInfo, BuildTool, ExcludedOutput, AnalyzeOptions, AnalyzeOutputOptions,
+  GuardData, GuardBrowser, GuardFeature, GuardPaths,
 } from 'browser-requirements';
-import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION } from 'browser-requirements'; // '1.2.0', '1.0.0'
+import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.3.0', '1.0.0', '1.0.0'
 ```
 
 The JSON schemas are exported too, for validating reports in other tools:

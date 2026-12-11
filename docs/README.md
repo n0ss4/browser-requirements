@@ -9,19 +9,25 @@ New here? Start with **[Getting started](getting-started.md)**.
    used (*probable*, *guarded*, *polyfilled*…), and the JSON report format.
 3. [Analysing your build](build-output.md): run on what you ship, with source maps, dependency names and
    polyfill detection. Includes setup for Vite, webpack, esbuild, Rollup, Next.js and tsc.
-4. [CI and pull requests](ci.md): comment on pull requests with the GitHub Action, fail builds when
+4. [Build tool integrations](integrations.md): a plugin for Vite, Rollup, Rolldown, webpack, Rspack,
+   esbuild and Next.js that reports the minimums after every build, fails it when targets are exceeded,
+   and warns during development. Also Nuxt, SvelteKit, Astro, React Router and Angular.
+5. [CI and pull requests](ci.md): comment on pull requests with the GitHub Action, fail builds when
    targets are exceeded, and use it on GitLab or any other CI.
-5. [Configuration](configuration.md): `browser-requirements.config.json`, where targets come from, and
+6. [Configuration](configuration.md): `browser-requirements.config.json`, where targets come from, and
    how to ignore files or findings.
-6. [Publishing and inheriting requirements](manifests.md): libraries publish their minimums in
+7. [Publishing and inheriting requirements](manifests.md): libraries publish their minimums in
    `package.json`, apps inherit them.
+8. [Telling users their browser is too old](runtime-guard.md): show your own message instead of a blank
+   page, inside the app or before it loads.
 
 ## Reference
 
-- [CLI reference](cli.md): `analyze`, `compare`, `check`, `manifest`, every option, exit codes, environment variables.
-- [Library API](api.md): `analyze()`, `compare()`, `checkTargets()` and friends, with examples.
+- [CLI reference](cli.md): `analyze`, `compare`, `check`, `manifest`, `guard`, every option, exit codes, environment variables.
+- [Library API](api.md): `analyze()`, `analyzeOutput()`, `compare()`, `checkTargets()` and friends, with examples.
 - JSON schemas: [report](../schemas/report-1.json), [comparison](../schemas/comparison-1.json),
-  [configuration](../schemas/config-1.json), [manifest](../schemas/manifest-1.json).
+  [configuration](../schemas/config-1.json), [manifest](../schemas/manifest-1.json),
+  [runtime guard data](../schemas/guard-1.json).
 - [Manifest specification](manifest-spec.md): the `browserRequirements` format, for any tool to produce
   or read.
 

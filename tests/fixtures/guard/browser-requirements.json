@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "1.0.0",
+  "generator": {
+    "name": "browser-requirements",
+    "version": "0.3.0"
+  },
+  "analyzed": "source",
+  "datasets": {
+    "browser-compat-data": "8.1.12",
+    "core-js-compat": "3.51.0",
+    "web-features": "3.49.0"
+  },
+  "browsers": {
+    "chrome": {
+      "minimum": "110",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    },
+    "chrome_android": {
+      "minimum": "110",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    },
+    "edge": {
+      "minimum": "110",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    },
+    "firefox": {
+      "minimum": "115",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    },
+    "firefox_android": {
+      "minimum": "115",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    },
+    "opera": {
+      "minimum": "96",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    },
+    "safari": {
+      "minimum": "16",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    },
+    "safari_ios": {
+      "minimum": "16",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    },
+    "samsunginternet_android": {
+      "minimum": "21.0",
+      "limitedBy": [
+        "javascript.builtins.Array.toSorted"
+      ]
+    }
+  },
+  "features": {
+    "javascript.builtins.Array.toSorted": {
+      "kind": "builtin",
+      "probe": [
+        "Array",
+        "prototype",
+        "toSorted"
+      ]
+    }
+  }
+}

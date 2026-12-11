@@ -34,6 +34,11 @@ code need?** Then it keeps that answer up to date on every pull request.
   Samsung Internet, Opera, and Chrome and Firefox for Android.
 - **Pull request comments** when a change raises or lowers a minimum, through a GitHub Action.
 - **A CI gate**: fail the build when the code needs more than the browsers you support.
+- **Build tool integrations**: plugins for Vite, Rollup, Rolldown, webpack, Rspack and esbuild, and an
+  adapter for Next.js, so every production build ends with your minimums (and fails when they exceed your
+  targets). Works with Nuxt, SvelteKit, Astro and React Router too, and warns during development.
+- **A polite failure for old browsers**: a tiny check (in the app, or before it loads) lets you show your
+  own "please update your browser" message instead of a blank page, from the same minimums.
 - **Analysis of what ships**: build output with source maps, findings blamed on the right npm package,
   and polyfills recognized so they don't count.
 - **Requirements that travel with packages**: libraries publish their minimums in `package.json`
@@ -59,16 +64,33 @@ Or add it to a project:
 npm install --save-dev browser-requirements
 ```
 
+and to your build, so every production build tells you its minimums:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import browserRequirements from 'browser-requirements/vite';
+
+export default defineConfig({
+  plugins: [browserRequirements({ check: 'safari >= 15.4' })], // fail the build when it needs more
+});
+```
+
+webpack, Rspack, Rollup, Rolldown, esbuild, Next.js and other frameworks:
+[Build tool integrations](docs/integrations.md).
+
 ## Documentation
 
 | Guide | What you'll find |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Your first analysis in five minutes |
 | [Reading the report](docs/reading-the-report.md) | Every line of the output explained, plus the JSON format |
+| [Build tool integrations](docs/integrations.md) | Plugins for Vite, webpack, Rspack, Rollup, esbuild, Next.js and other frameworks |
 | [Analysing your build](docs/build-output.md) | Source maps, dependencies, polyfills, bundler setup |
 | [CI and pull requests](docs/ci.md) | GitHub Action, target gates, other CI systems |
 | [Configuration](docs/configuration.md) | Config file, targets, ignoring findings |
 | [Publishing and inheriting requirements](docs/manifests.md) | The compatibility manifest, for libraries and apps ([specification](docs/manifest-spec.md)) |
+| [Telling users their browser is too old](docs/runtime-guard.md) | The runtime guard: your own message instead of a blank page |
 | [CLI reference](docs/cli.md) | All commands, options and exit codes |
 | [Library API](docs/api.md) | Using it from JavaScript or TypeScript |
 | [Recipes](docs/recipes.md) | Short answers to common tasks |
@@ -87,8 +109,8 @@ They work well together: use this tool to choose your targets, and a linter to e
 
 ## Status
 
-Version 0.3. JavaScript and TypeScript (including JSX/TSX), source and build output, and compatibility
-manifests published by libraries and inherited by apps. CSS and HTML features are not analysed yet. See
+Version 0.4. JavaScript and TypeScript (including JSX/TSX), source and build output, compatibility
+manifests published by libraries and inherited by apps, and build tool integrations (new in 0.4). CSS and HTML features are not analysed yet. See
 [docs/VISION.md](docs/VISION.md) for what comes next.
 
 ## Contributing

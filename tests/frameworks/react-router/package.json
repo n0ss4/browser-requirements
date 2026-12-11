@@ -1,0 +1,1 @@
+{ "name": "framework-react-router", "private": true, "type": "module", "scripts": { "build": "react-router build" }, "dependencies": { "browser-requirements": "file:../../..", "@react-router/dev": "^8", "@react-router/node": "^8", "react-router": "^8", "react": "^19", "react-dom": "^19", "isbot": "*", "vite": "^8" } }

@@ -53,6 +53,15 @@ the ecosystem talks about feature availability.
 
 ## 2. Framework and bundler integrations
 
+> **Shipped in 0.4.0.** See [Build tool integrations](integrations.md). Differences from the proposal
+> below: plugins for Vite, Rollup, Rolldown, webpack, Rspack and esbuild analyse the whole build once, at its
+> end, rather than chunk by chunk, and only read the build: they never change its configuration, output
+> or served code (source maps are used when the project emits them). Next.js is
+> supported through a build adapter (`adapterPath`), since Turbopack takes no plugins; Nuxt, SvelteKit,
+> Astro and React Router through the Vite plugin; Angular, whose builder takes no plugins, through a CLI
+> step after `ng build`. Development warnings go to the terminal only (Vite, webpack, Rspack), never to an
+> overlay or the served code, and esbuild has none. The editor hover is out of scope.
+
 The best place for the check is the build, where the final code exists.
 
 - **Bundler plugins** (Vite / Rollup, webpack, esbuild, Rspack): analyze the output chunk-by-chunk
@@ -76,10 +85,37 @@ Babel and SWC already lower *syntax* for the declared targets, and core-js can p
 
 ## 4. Runtime guard: fail gracefully instead of blank pages
 
-Static analysis prevents most problems; the rest should fail politely. From the computed requirements the
-tool can generate a tiny inline script (feature checks for the limiting features, not user-agent
-sniffing) that runs before the app and shows "Your browser is too old for this app, please update"
-with a link, instead of a broken page.
+> **Built in spec 003, for the next release.** See [Telling users their browser is too old](runtime-guard.md).
+> Differences from the proposal below: the open questions are settled (both methods, user agent and
+> feature tests, and the result says which decided; the script ships no message of its own). The pre-app
+> script is generated with the data embedded (`guard --write --script`) instead of a fixed file, so it needs
+> no second request and `guard --check` catches it going stale; the data embedded in it is trimmed to what
+> the check reads. Features are only tested when a test can't wrongly fail in a browser that supports them.
+> Internet Explorer, which the data doesn't cover, is unsupported when the app needs Chromium Edge.
+
+Static analysis prevents most problems; the rest should fail politely: "Your browser is too old for this
+app, please update", with the team's own message and design, instead of a broken page. The tool already
+knows the minimums and the features that set them, so it can provide the check. It never puts anything
+into the app or the build (the integration policy, FR-002a in spec 002): the team decides where the check
+runs and what it shows.
+
+Proposed design (2026-12-07):
+
+- **Code and data apart.** A typed, dependency-free library entry, `browser-requirements/browser`, with
+  `checkBrowser(requirements)` → `{ supported, missing, needs }`, written to run in old browsers. Only the
+  data is generated: `browser-requirements.json` (minimums and limiting features), imported as JSON, so
+  TypeScript projects (React, Angular, Vue, Svelte…) need no generated code.
+- **Kept current like the manifest.** A new option and CLI command write the JSON (`write`, locally, then
+  committed) or fail the build when it is out of date (`check`, in CI).
+- **Two places, two cases.** Inside the app, for browsers that load it but miss a feature: the team's own
+  component. Before the app, for browsers that cannot even parse the bundle: a ready-made ES5 script served
+  from `public/`, never imported, that reveals elements marked `data-browser-unsupported` (the `<noscript>`
+  idea, which HTML lacks for old browsers) and sets `browser-supported` / `browser-unsupported` on
+  `<html>` for CSS; optional slots such as `data-browser-needs="safari"` fill in the version.
+- **Open questions.** What to check: feature detection for the limiting features (reliable, but syntax
+  can't be tested cleanly), the user agent against the minimums (covers syntax, but can be spoofed and is
+  less and less detailed), or both (current preference). Whether the ready-made script ships a default
+  message or only reveals the team's markup.
 
 Optionally the guard reports how often it fires, which tells the team the real cost of their requirements
 with their real users.

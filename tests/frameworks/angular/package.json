@@ -1,0 +1,28 @@
+{
+  "name": "framework-angular",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "ng build && browser-requirements analyze dist/app/browser --kind output --format summary && browser-requirements analyze dist/app/browser --kind output --format json > br.json"
+  },
+  "dependencies": {
+    "@angular/common": "^22",
+    "@angular/compiler": "^22",
+    "@angular/core": "^22",
+    "@angular/platform-browser": "^22",
+    "@angular/platform-server": "^22",
+    "@angular/ssr": "^22",
+    "express": "^5",
+    "rxjs": "^7",
+    "tslib": "^2"
+  },
+  "devDependencies": {
+    "@angular/build": "^22",
+    "@angular/cli": "^22",
+    "@angular/compiler-cli": "^22",
+    "@types/express": "^5",
+    "@types/node": "*",
+    "browser-requirements": "file:../../..",
+    "typescript": "*"
+  }
+}
