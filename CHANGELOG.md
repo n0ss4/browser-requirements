@@ -5,6 +5,13 @@ What changed for someone using browser-requirements, newest first. The format fo
 [Semantic Versioning](https://semver.org/). Entries are written by the release pull request from the
 titles of the pull requests merged since the last release.
 
+## [0.6.0](https://github.com/n0ss4/browser-requirements/compare/v0.5.0...v0.6.0) (2026-12-11)
+
+
+### Added
+
+* report what HTML pages need ([#40](https://github.com/n0ss4/browser-requirements/issues/40)) ([60adf97](https://github.com/n0ss4/browser-requirements/commit/60adf97ad45efaa1b1594bbe1d59ea64fa50969b))
+
 ## [0.5.0](https://github.com/n0ss4/browser-requirements/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
