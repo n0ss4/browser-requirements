@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { analyzeSource } from '../../src/analysis/walk.js';
 import { FIXTURES, scan, scanFixture } from '../helpers.js';
 
 const GUARDED_FEATURES = new Set(['javascript.builtins.Object.groupBy', 'api.structuredClone', 'javascript.builtins.Error.stackTraceLimit', 'api.Navigator.connection', 'javascript.builtins.Array.toSorted']);
@@ -71,5 +72,43 @@ describe('guard detection (research R6, Clarification Q2)', () => {
     // fetch() and Response.json() (static) are both in web-features' "fetch", years apart.
     const findings = scan("if (window.fetch) Response.json({});").filter((f) => f.feature === 'api.Response.json_static');
     expect(findings.map((f) => f.guarded)).toEqual([false]);
+  });
+});
+
+describe('harmless uses in minified code (spec 009, research R5)', () => {
+  const uses = (code: string, feature: string) => scan(code).filter((f) => f.feature === feature).map((f) => f.guarded);
+
+  it('a negated read is detection: !X.m and !!X.m never throw', () => {
+    expect(uses('let r = !!document.activeViewTransition;', 'api.Document.activeViewTransition')).toEqual([true]);
+    expect(uses('if (!navigator.share) fallback();', 'api.Navigator.share')).toEqual([true]);
+  });
+
+  it('a well-known symbol used to define a member, or called optionally, is harmless', () => {
+    expect(uses('X.prototype[Symbol.dispose] = function () { this.dispose(); };', 'javascript.builtins.Symbol.dispose')).toEqual([true]);
+    expect(uses('a[Symbol.dispose]?.();', 'javascript.builtins.Symbol.dispose')).toEqual([true]);
+    expect(uses('class R { [Symbol.dispose]() {} }', 'javascript.builtins.Symbol.dispose')).toEqual([true]);
+    expect(uses('const o = { [Symbol.asyncIterator]: gen };', 'javascript.builtins.Symbol.asyncIterator')).toEqual([true]);
+  });
+
+  it('still counts a well-known symbol that is read and called, and a member that is called', () => {
+    expect(uses('a[Symbol.dispose]();', 'javascript.builtins.Symbol.dispose')).toEqual([false]);
+    expect(uses('const k = Symbol.dispose;', 'javascript.builtins.Symbol.dispose')).toEqual([false]);
+    expect(uses('navigator.share(data);', 'api.Navigator.share')).toEqual([false]);
+    expect(uses('const t = !document.startViewTransition(cb);', 'api.Document.startViewTransition')).toEqual([false]);
+  });
+});
+
+describe('stored reads and own methods in build output (spec 009)', () => {
+  it('a stored read used only through ?. or comparisons is detection', () => {
+    const findings = scan('function f() { var d = window.navigation; if (d?.currentEntry) return d.currentEntry; }').filter((f) => f.feature === 'api.Window.navigation');
+    expect(findings.map((f) => f.guarded)).toEqual([true]);
+  });
+
+  it('a method name the bundle defines itself stays probable', () => {
+    const output = (code: string) => analyzeSource('bundle.js', code, { kind: 'output' }).findings;
+    const own = output('class L { toArray() { return []; } } function g(a) { return a.toArray(); }').filter((f) => f.feature === 'javascript.builtins.Iterator.toArray');
+    expect(own.map((f) => f.confidence)).toEqual(['probable']);
+    const builtIn = output('function g(a) { return a.toArray(); }').filter((f) => f.feature === 'javascript.builtins.Iterator.toArray');
+    expect(builtIn.map((f) => f.confidence)).toEqual(['certain']);
   });
 });

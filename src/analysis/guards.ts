@@ -104,5 +104,8 @@ export function testedIdentifiers(test: AstNode, absent: boolean): AstNode[] {
     return [];
   }
   if (node.type === 'LogicalExpression' && node.operator === '&&') return [...testedIdentifiers(node.left, false), ...testedIdentifiers(node.right, false)];
+  // `if (d?.x)` is true only when `d` is there (spec 009).
+  const chain = node.type === 'ChainExpression' ? unwrap(node.expression) : null;
+  if (chain?.type === 'MemberExpression' && chain.optional === true) return testedIdentifiers(chain.object, false);
   return node.type === 'Identifier' ? [node] : [];
 }

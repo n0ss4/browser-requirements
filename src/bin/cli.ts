@@ -14,6 +14,9 @@ import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.j
 import type { CssMode, HtmlMode, Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
 import { formatHistory } from '../output/history.js';
+import { FetchError } from '../remote/fetch.js';
+import { analyzeUrl } from '../remote/url.js';
+import { serve } from '../web/server.js';
 import { checkGuardFiles, guardFiles, guardJson, writeGuardFiles } from '../output/guard-files.js';
 import { formatReport } from '../output/index.js';
 import { targetWarnings } from '../output/summary.js';
@@ -304,6 +307,51 @@ program
   });
 
 program
+  .command('site')
+  .description('Compute the minimum browser versions a published web page needs, and why')
+  .argument('<address>', 'the page, e.g. google.com or https://example.com/app')
+  .addOption(new Option('--format <format>', 'output format').choices(['text', 'json', 'summary']).default('text'))
+  .option('--output <file>', 'write the result to a file instead of stdout')
+  .option('--browsers <ids>', 'comma-separated BCD browser ids', list)
+  .option('--details', 'text format: show next limiting features and all findings')
+  .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
+  .option('--usage <audience>', 'audience for coverage: global, a country code (ES) or a browserslist stats file (default: global)')
+  .addOption(new Option('--css <mode>', 'stylesheets: report, count or off').choices(['report', 'count', 'off']))
+  .addOption(new Option('--html <mode>', 'HTML: report, count or off').choices(['report', 'count', 'off']))
+  .option('--user-agent <ua>', 'User-Agent to fetch with (default: a current desktop Chrome)')
+  .option('--public-only', 'refuse addresses that resolve to private networks (as a public server must)')
+  .action(async (address: string, opts: { format: 'text' | 'json' | 'summary'; output?: string; browsers?: string[]; details?: boolean; includePolyfilled?: boolean; usage?: string; css?: CssMode; html?: HtmlMode; userAgent?: string; publicOnly?: boolean }) => {
+    if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
+    const report = await analyzeUrl(address, {
+      publicOnly: opts.publicOnly === true,
+      ...(opts.browsers ? { browsers: opts.browsers } : {}),
+      ...(opts.includePolyfilled ? { includePolyfilled: true } : {}),
+      ...(opts.usage ? { usage: opts.usage } : {}),
+      ...(opts.css ? { css: opts.css } : {}),
+      ...(opts.html ? { html: opts.html } : {}),
+      ...(opts.userAgent ? { userAgent: opts.userAgent } : {}),
+    });
+    const color = !opts.output && opts.format !== 'json' && shouldColor();
+    write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
+  });
+
+program
+  .command('serve')
+  .description('Start the web page where you paste an address and get the browsers it needs')
+  .option('--port <port>', 'port (default: PORT, then 3000)', (v: string) => {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 65535) throw new InvalidArgumentError('must be a port number');
+    return n;
+  })
+  .option('--host <host>', 'address to listen on (0.0.0.0 to accept other machines)', '127.0.0.1')
+  .option('--allow-private', 'let visitors analyse private and local addresses (only for a server nobody else can reach)')
+  .action(async (opts: { port?: number; host: string; allowPrivate?: boolean }) => {
+    const port = opts.port ?? (process.env.PORT ? Number(process.env.PORT) : 3000);
+    const { url } = await serve({ port, host: opts.host, allowPrivate: opts.allowPrivate === true, log: (m) => process.stderr.write(`${m}\n`) });
+    process.stderr.write(`browser-requirements web page on ${url}\n`);
+  });
+
+program
   .command('history')
   .description('Show how the minimums moved over the commits that touched the paths, and why')
   .argument('[paths...]', 'files or directories to analyse at each commit', ['.'])
@@ -347,7 +395,7 @@ try {
 } catch (error) {
   if (error instanceof CommanderError) {
     process.exitCode = error.exitCode === 0 ? EXIT.ok : EXIT.usage;
-  } else if (error instanceof UsageError || error instanceof InvalidArgumentError || error instanceof ConfigError || error instanceof PathNotFoundError || error instanceof HistoryError) {
+  } else if (error instanceof UsageError || error instanceof InvalidArgumentError || error instanceof ConfigError || error instanceof PathNotFoundError || error instanceof HistoryError || error instanceof FetchError) {
     process.stderr.write(`error: ${error.message}\n`);
     process.exitCode = EXIT.usage;
   } else {

@@ -78,5 +78,6 @@ export function detectInstanceCall(member: AstNode, object: AstNode, property: s
     return;
   }
   const oneFamily = new Set(candidates.map((c) => family(c.owner))).size === 1;
-  ctx.report(earliest(candidates), member, ctx.kind === 'output' && oneFamily && isDistinctive(property) ? 'certain' : 'probable', property);
+  // A name the file defines itself may be its own method (Google's `toArray()`): it stays probable (spec 009).
+  ctx.report(earliest(candidates), member, ctx.kind === 'output' && oneFamily && isDistinctive(property) && !ctx.definedNames.has(property) ? 'certain' : 'probable', property);
 }

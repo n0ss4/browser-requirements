@@ -17,7 +17,7 @@ import { markPolyfilled, mergePolyfills, packagesFromFiles, packagesFromSources,
 import { originOf, type VersionCache } from './origin.js';
 import { parseFile } from './parse.js';
 import { decodeOrUnmapped, loadSourceMap, mapPosition, sourceLine, sourceText, type LoadedMap, type MapResult } from './sourcemaps.js';
-import { defaultMapDir, sortUnits, type OutputUnit } from './units.js';
+import { defaultMapDir, languageOf, sortUnits, type OutputUnit, type UnitLanguage } from './units.js';
 import { SNIPPET_MAX, analyzeSource, type FileAnalysis } from './walk.js';
 import { analyzeCss, isStylesheet, type CommentSource } from './css.js';
 import { analyzeHtml, isMarkup } from './html.js';
@@ -85,12 +85,14 @@ export async function analyzeOutput(options: AnalyzeOutputOptions): Promise<Repo
     seen.add(u.file);
   }
   const settings = resolveSettings(options, root, ['.']);
-  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)) && (settings.css !== 'off' || !isStylesheet(u.file)) && (settings.html !== 'off' || !isMarkup(u.file)));
+  const lang = (u: OutputUnit) => languageOf(u, isStylesheet, isMarkup);
+  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)) && (settings.css !== 'off' || lang(u) !== 'css') && (settings.html !== 'off' || lang(u) !== 'html'));
   const pending: PendingUnit[] = units.map((u) => ({
     file: u.file,
     read: () => u.code,
     ...(u.map !== undefined ? { map: u.map, mapDir: u.mapDir ?? defaultMapDir(root, u.file) } : {}),
     ...(u.modules ? { modules: u.modules } : {}),
+    language: lang(u),
   }));
   return assembleReport(analyseUnits(pending, 'output', root, settings), 'output', root, units.length, settings, options.build);
 }
@@ -156,6 +158,8 @@ interface PendingUnit {
   mapDir?: string;
   /** The bundler's module list (OutputUnit.modules). */
   modules?: readonly string[];
+  /** OutputUnit.language; default from the extension. */
+  language?: UnitLanguage;
 }
 
 interface Analysed {
@@ -180,9 +184,10 @@ function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', 
       continue;
     }
     // Each file's AST is dropped after this call (research R10).
-    const result: Pick<FileAnalysis, 'findings' | 'errors' | 'specifiers' | 'installs'> & { parsed: CommentSource } = isStylesheet(file)
+    const language = languageOf(unit, isStylesheet, isMarkup);
+    const result: Pick<FileAnalysis, 'findings' | 'errors' | 'specifiers' | 'installs'> & { parsed: CommentSource } = language === 'css'
       ? { ...analyzeCss(file, code), specifiers: [], installs: [] }
-      : isMarkup(file)
+      : language === 'html'
         ? analyzeHtml(file, code, { kind, css: settings.css !== 'off' })
         : analyzeSource(file, code, { kind });
     const firstError = result.errors[0];
@@ -193,7 +198,7 @@ function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', 
     // Throws ConfigError for malformed inline suppressions.
     applyInlineSuppressions(result.findings, parseInlineSuppressions(file, result.parsed));
     let filePolyfills = [...polyfillsFromSpecifiers(result.specifiers), ...polyfillsFromInstalls(result.installs)];
-    if (kind === 'output' && !isMarkup(file)) {
+    if (kind === 'output' && language !== 'html') {
       // The map is dropped with the AST after each file (research R21).
       const loaded = mapOf(unit, code, root);
       if ('map' in loaded) {

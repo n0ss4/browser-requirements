@@ -14,6 +14,8 @@ export interface WalkContext {
   bindings: Map<number, number>;
   functions: Set<number>;
   reads: Set<number>;
+  /** Method and property names the file defines itself (`toArray() {}`, `X.prototype.toArray = …`): spec 009. */
+  definedNames: Set<string>;
   /** Flags: declaration start of a const holding a check (`const ok = typeof X.m === 'function'`) → names. */
   aliases: Map<number, string[]>;
   /**
