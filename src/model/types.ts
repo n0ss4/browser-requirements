@@ -440,3 +440,46 @@ export interface GuardData {
   /** Exactly the union of every browser's `limitedBy`. */
   features: Record<FeatureId, GuardFeature>;
 }
+
+export const HISTORY_SCHEMA_VERSION = '1.0.0';
+
+/** The requirements at each commit that touched the analysed paths, oldest first (spec 008). */
+export interface History {
+  schemaVersion: string;
+  tool: { name: 'browser-requirements'; version: string };
+  /** The paths analysed at each commit, relative to where the command ran. */
+  paths: string[];
+  /** The revision the history ends at, as given (`HEAD` by default). */
+  revision: string;
+  datasets: Datasets;
+  /** Who coverage is computed for, with today's usage data at every commit. */
+  audience: Audience;
+  /** Commits analysed before the list was cut by `max` or `since`: older ones are not in `entries`. */
+  truncated: boolean;
+  entries: HistoryEntry[];
+}
+
+export interface HistoryEntry {
+  /** Full commit hash. */
+  commit: string;
+  /** Committer date, ISO 8601. */
+  date: string;
+  subject: string;
+  /** Files analysed at this commit. */
+  files: number;
+  browsers: { browser: BrowserId; minimum: Support | null; limitedBy: FeatureId[] }[];
+  /** Share (%) of the audience the minimums cover. */
+  coverage?: number;
+  /** What moved since the previous entry, grouped by cause. Empty for the first entry and on errors. */
+  changes: HistoryChange[];
+  /** Why the commit could not be analysed (an invalid config at that time, for example). */
+  error?: string;
+}
+
+/** Browsers that moved the same way for the same features. */
+export interface HistoryChange {
+  direction: 'raised' | 'lowered';
+  browsers: { browser: BrowserId; from: Support | null; to: Support | null }[];
+  /** For raised: the features that newly set the minimum; for lowered: those that no longer do. */
+  features: { feature: FeatureId; name: string; location?: Location }[];
+}

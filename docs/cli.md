@@ -9,6 +9,7 @@ Commands:
   check [paths...]       Fail when the minimums exceed the browser targets
   manifest [paths...]    Compute the package's compatibility manifest (package.json browserRequirements)
   guard [paths...]       Write or check the runtime guard's data file and pre-app script
+  history [paths...]     Show how the minimums moved over the commits that touched the paths, and why
 ```
 
 `browser-requirements --help`, `browser-requirements <command> --help` and `browser-requirements --version`
@@ -223,6 +224,27 @@ browser-requirements guard dist --kind output --check --script public/browser-gu
   package (a new script) asks for a rewrite.
 - The minimums always equal those of `analyze` with the same options, and the output is deterministic.
 - The data file holds no paths of your project: it is safe to serve.
+
+## `history`
+
+Analyses each commit that touched the paths (read from git, nothing checked out) and lists the ones that
+raised or lowered a minimum, with the feature and line. See [How the requirements moved](history.md).
+
+```bash
+browser-requirements history [paths...] [options]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--rev <revision>` | `HEAD` | The commit, branch or tag the history ends at |
+| `--max <n>` | `20` | Analyse at most this many commits, the newest |
+| `--since <date>` | | Only commits after this date (as `git log --since`) |
+| `--format <text\|markdown\|json>` | `text` | `json` follows [the history schema](../schemas/history-1.json) |
+| `--output <file>` | stdout | Write the result to a file |
+| `--browsers`, `--config`, `--ignore`, `--include-polyfilled`, `--usage`, `--css`, `--html` | | As for `analyze`; `--config` applies one file to every commit |
+
+- Outside a git repository, the command fails with exit code `2`.
+- Manifests of dependencies are never inherited: past dependencies are not installed.
 
 ## Exit codes
 

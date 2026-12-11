@@ -38,7 +38,8 @@ code need?** Then it keeps that answer up to date on every pull request.
   cover, and the features whose removal recovers the most of them.
 - **CSS and HTML too**: `:has()`, nesting, container queries, `<dialog>`, `popover`, with their own
   minimums, because unsupported styles and markup degrade instead of breaking (or count them like code).
-- **Pull request comments** when a change raises or lowers a minimum, through a GitHub Action.
+- **Pull request comments** when a change raises or lowers a minimum, through a GitHub Action, and the
+  **history** of when and why each minimum moved, commit by commit.
 - **A CI gate**: fail the build when the code needs more than the browsers you support.
 - **Build tool integrations**: plugins for Vite, Rollup, Rolldown, webpack, Rspack and esbuild, and an
   adapter for Next.js, so every production build ends with your minimums (and fails when they exceed your
@@ -99,6 +100,7 @@ webpack, Rspack, Rollup, Rolldown, esbuild, Next.js and other frameworks:
 | [Telling users their browser is too old](docs/runtime-guard.md) | The runtime guard: your own message instead of a blank page |
 | [Stylesheets](docs/css.md) | What your CSS needs, reported apart or counted |
 | [HTML pages](docs/html.md) | What your pages need, with their inline scripts and styles |
+| [How the requirements moved](docs/history.md) | When and why each minimum changed, commit by commit |
 | [CLI reference](docs/cli.md) | All commands, options and exit codes |
 | [Library API](docs/api.md) | Using it from JavaScript or TypeScript |
 | [Recipes](docs/recipes.md) | Short answers to common tasks |

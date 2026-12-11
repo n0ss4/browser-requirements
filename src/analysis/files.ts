@@ -39,7 +39,8 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${re}(?:/.*)?$`);
 }
 
-const isSupported = (file: string, css: boolean, html: boolean) =>
+/** A file the analysis reads: JavaScript or TypeScript (not declarations), and CSS and HTML when enabled. */
+export const isSupported = (file: string, css = true, html = true) =>
   (css && isStylesheet(file)) ||
   (html && isMarkup(file)) ||
   (!file.endsWith('.d.ts') && !file.endsWith('.d.mts') && !file.endsWith('.d.cts') && (SUPPORTED_EXTENSIONS as readonly string[]).includes(path.extname(file).toLowerCase()));
