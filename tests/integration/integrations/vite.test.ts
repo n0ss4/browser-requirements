@@ -46,7 +46,7 @@ describe('Vite integration (US1)', () => {
     const logger = recorder();
     await build(config(dir, { report: { json: 'br.json' } }, { customLogger: logger, build: { sourcemap: 'hidden' } }));
     const text = logger.messages.join('\n');
-    expect(text).toContain('Minimum browser requirements (output, 1 file');
+    expect(text).toContain('Minimum browser requirements (output, 2 files');
     expect(text).toMatch(/Safari\s+16\s+Array\.prototype\.toSorted\s+src\/list\/sort\.js:2:/);
     expect(text).not.toContain('no source map');
     const report = readReport(path.join(dir, 'br.json'));

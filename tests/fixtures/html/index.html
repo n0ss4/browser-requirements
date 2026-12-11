@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="stylesheet preload" href="app.css">
+  <style>
+    .card:has(img) { color: red; }
+  </style>
+  <script type="module">
+    const sorted = [3, 1, 2].toSorted();
+  </script>
+  <script type="importmap">{ "imports": { "x": "/x.js" } }</script>
+</head>
+<body>
+  <dialog closedby="any">Hello</dialog>
+  <div popover="hint" style="inset: 0">Tip</div>
+  <img src="a.png" loading="lazy" alt="">
+  <input type="date">
+  <!-- browser-requirements-ignore html.global_attributes.inert -- the panel is decorative -->
+  <section inert>Later</section>
+  <template><search>Inside</search></template>
+  <svg><a href="#">link</a></svg>
+  <!-- <dialog> in a comment -->
+  <p>&lt;dialog&gt; as text, and popover in text</p>
+</body>
+</html>

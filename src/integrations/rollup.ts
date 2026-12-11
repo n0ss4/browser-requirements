@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { Plugin } from 'rollup';
+import { isMarkup } from '../analysis/html.js';
 import type { BuildTool } from '../model/types.js';
 import { BuildRun, consoleLog, finishRun, isEnabled, relativeOutput, resolveOptions, type IntegrationOptions, type Log, type ResolvedOptions } from './core.js';
 
@@ -15,7 +16,7 @@ export interface OutputLike {
 
 type PathTransform = (relativeSourcePath: string, sourcemapPath: string) => string;
 type ChunkLike = { type: 'chunk'; code: string; map?: unknown; moduleIds?: readonly string[]; modules?: Record<string, { renderedLength?: number }> };
-export type BundleLike = Record<string, ChunkLike | { type: 'asset' }>;
+export type BundleLike = Record<string, ChunkLike | { type: 'asset'; source?: string | Uint8Array }>;
 
 /** The modules whose code is in the chunk: those with rendered code when the bundler says so, else every id. */
 function chunkModules(chunk: ChunkLike): string[] {
@@ -82,6 +83,12 @@ export class RollupHost {
     if (browserFacing && env) this.run.environment = env;
     const outDir = output.dir ?? (output.file ? path.dirname(output.file) : '.');
     for (const [fileName, item] of Object.entries(bundle)) {
+      // HTML pages the build emits (Vite's index.html) are analysed as written: they have no source map (spec 007).
+      if (item.type === 'asset' && isMarkup(fileName) && browserFacing) {
+        const code = typeof item.source === 'string' ? item.source : item.source ? Buffer.from(item.source).toString('utf8') : '';
+        this.run.addUnit({ file: relativeOutput(root, path.resolve(root, outDir, fileName)), code, map: null });
+        continue;
+      }
       if (item.type !== 'chunk' || !JS.test(fileName)) continue;
       const absolute = path.resolve(root, outDir, fileName);
       const file = relativeOutput(root, absolute);

@@ -2,7 +2,7 @@ import Table from 'cli-table3';
 import { BROWSER_NAMES } from '../data/browsers.js';
 import { byId } from '../data/features.js';
 import type { BrowserMinimum, BuildTool, Disagreement, Finding, InheritedPackage, Location, PackageRef, Remedy, Report, Styles, Support, TargetCheck, TargetSet } from '../model/types.js';
-import { countsIn, isCss } from '../model/minimums.js';
+import { countsIn, isCss, isHtml } from '../model/minimums.js';
 import { compareSupport } from '../model/version.js';
 import { coverageLines } from './coverage.js';
 import { remedyLines } from './remedies.js';
@@ -55,14 +55,25 @@ function limitingFindings(row: BrowserMinimum, report: Report): Finding[] {
  * The stylesheets' own minimums (spec 006 contracts/output.md): what browsers need to render the styles
  * as written. Unsupported styles are ignored, not fatal, so they are not in the minimums above.
  */
-function stylesLines(styles: Styles, findings: readonly Finding[], s: ReturnType<typeof styler>): string[] {
+function stylesLines(styles: Styles, findings: readonly Finding[], s: ReturnType<typeof styler>, markup?: readonly BrowserMinimum[]): string[] {
+  // Markup (spec 007) is shown only when it needs more than the code for some browser: every page has <html>.
+  const exceeds = (b: BrowserMinimum) => {
+    const code = markup?.find((r) => r.browser === b.browser)?.minimum ?? null;
+    return b.minimum !== null && (code === null || compareSupport(b.minimum, code) > 0);
+  };
+  if (markup && !styles.browsers.some(exceeds)) return [];
   const needs = styles.browsers.filter((b) => b.minimum !== null).map((b) => `${browserName(b.browser)} ${b.minimum === 'not-supported' ? '✗' : b.minimum}`);
   if (needs.length === 0) return [];
   const limiting = [...new Set(styles.browsers.flatMap((b) => b.limitedBy))].map((id) => featureName(id, findings));
   const more = limiting.length > 3 ? ` +${limiting.length - 3} more` : '';
   return [
-    `Styles need ${needs.join(' · ')} ${s('dim', `(limited by ${limiting.slice(0, 3).join(', ')}${more})`)}`,
-    s('dim', "  Browsers below ignore these styles: the page runs but looks different. --css count makes them requirements."),
+    `${markup ? 'Markup needs' : 'Styles need'} ${needs.join(' · ')} ${s('dim', `(limited by ${limiting.slice(0, 3).join(', ')}${more})`)}`,
+    s(
+      'dim',
+      markup
+        ? '  Browsers below ignore these elements and attributes: the page loads without what they add. --html count makes them requirements.'
+        : "  Browsers below ignore these styles: the page runs but looks different. --css count makes them requirements.",
+    ),
   ];
 }
 
@@ -113,6 +124,7 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
   lines.push(status === false ? 'Not Baseline' : `Baseline${year ? ` ${year}` : ''} (${status === 'high' ? 'widely available' : 'newly available'})`);
   if (report.coverage) lines.push(...coverageLines(report.coverage, findings));
   if (report.styles) lines.push(...stylesLines(report.styles, findings, s));
+  if (report.markup) lines.push(...stylesLines(report.markup, findings, s, report.browsers));
 
   const rising = report.browsers.filter((b) => b.couldRiseTo);
   if (rising.length > 0) {
@@ -204,6 +216,7 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
       const notes = [
         f.guarded ? 'guarded' : '',
         isCss(f) && report.options.css !== 'count' ? 'style, not counted' : '',
+        isHtml(f) && report.options.html !== 'count' ? 'markup, not counted' : '',
         f.suppressed ? `suppressed: ${f.suppressed.reason}` : '',
         f.polyfilled ? `polyfilled${f.polyfilled.package ? ` (${f.polyfilled.package})` : ''}` : '',
         f.generated ? `built at ${position(f.generated)}` : '',

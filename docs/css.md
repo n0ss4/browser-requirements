@@ -49,8 +49,9 @@ Not reported:
 - Comments, strings (`content: ":has()"`) and custom property names (`--aspect-ratio`).
 
 Not analysed: Sass, Less and Stylus sources, CSS written in JavaScript, and `<style>` blocks of components.
-Analyse the [built CSS](build-output.md) instead. The bundler plugins analyse JavaScript chunks only: run
-`analyze dist --kind output` for the stylesheets they emit.
+Analyse the [built CSS](build-output.md) instead. The bundler plugins analyse JavaScript chunks and HTML
+pages, not CSS assets: run `analyze dist --kind output` for the stylesheets they emit. `<style>` blocks and
+`style` attributes of [HTML pages](html.md) are analysed.
 
 ## Build output
 

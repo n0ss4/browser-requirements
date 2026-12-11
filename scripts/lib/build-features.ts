@@ -30,6 +30,7 @@ export interface BcdData {
   javascript: Record<string, BcdNode>;
   api: Record<string, BcdNode>;
   css?: Record<string, BcdNode>;
+  html?: Record<string, BcdNode>;
 }
 
 export interface WebFeatureStatus {
@@ -201,6 +202,7 @@ export function buildFeatures(input: BuildInput): BuildOutput {
   }
 
   if (input.bcd.css) addCss(input.bcd.css, add);
+  if (input.bcd.html) addHtml(input.bcd.html, add);
 
   features.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { features, warnings };
@@ -260,6 +262,35 @@ function addCss(css: Record<string, BcdNode>, add: Add): void {
     const group = CSS_UNIT_GROUPS[unit];
     if (group) add(`css.types.length.${unit}`, child.__compat, 'css', group.name);
     else if (CSS_IDENT.test(unit)) add(`css.types.length.${unit}`, child.__compat, 'css', `${unit} unit`);
+  }
+}
+
+/**
+ * The HTML entries the detector can map markup to (spec 007 research R2): elements, their attributes
+ * (`<input type="…">` from BCD's `type_…` keys), attribute values, global attributes and their values.
+ * Notes such as `aspect_ratio_computed_from_attributes` are left out.
+ */
+function addHtml(html: Record<string, BcdNode>, add: Add): void {
+  for (const [element, node] of entries(html.elements ?? {})) {
+    if (!CSS_IDENT.test(element) || !node.__compat) continue;
+    add(`html.elements.${element}`, node.__compat, 'html', `<${element}>`);
+    for (const [attribute, child] of entries(node)) {
+      if (!child.__compat) continue;
+      const type = /^type_([a-z][a-z0-9-]*)$/.exec(attribute);
+      if (type) add(`html.elements.${element}.${attribute}`, child.__compat, 'html', `<${element} type="${type[1]}">`);
+      if (!CSS_IDENT.test(attribute)) continue;
+      add(`html.elements.${element}.${attribute}`, child.__compat, 'html', `<${element} ${attribute}>`);
+      for (const [value, grandchild] of entries(child)) {
+        if (CSS_IDENT.test(value) && grandchild.__compat) add(`html.elements.${element}.${attribute}.${value}`, grandchild.__compat, 'html', `<${element} ${attribute}="${value}">`);
+      }
+    }
+  }
+  for (const [attribute, node] of entries(html.global_attributes ?? {})) {
+    if (!CSS_IDENT.test(attribute) || !node.__compat) continue;
+    add(`html.global_attributes.${attribute}`, node.__compat, 'html', `${attribute} attribute`);
+    for (const [value, child] of entries(node)) {
+      if (CSS_IDENT.test(value) && child.__compat) add(`html.global_attributes.${attribute}.${value}`, child.__compat, 'html', `${attribute}="${value}"`);
+    }
   }
 }
 

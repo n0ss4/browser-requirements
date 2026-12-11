@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isStylesheet } from './css.js';
+import { isMarkup } from './html.js';
 import { SUPPORTED_EXTENSIONS } from './parse.js';
 
 export interface DiscoverOptions {
@@ -9,6 +10,8 @@ export interface DiscoverOptions {
   ignore?: readonly string[];
   /** Also stylesheets (spec 006). Default true. */
   css?: boolean;
+  /** Also HTML documents (spec 007). Default true. */
+  html?: boolean;
 }
 
 const ALWAYS_IGNORED = new Set(['.git']);
@@ -36,8 +39,9 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${re}(?:/.*)?$`);
 }
 
-const isSupported = (file: string, css: boolean) =>
+const isSupported = (file: string, css: boolean, html: boolean) =>
   (css && isStylesheet(file)) ||
+  (html && isMarkup(file)) ||
   (!file.endsWith('.d.ts') && !file.endsWith('.d.mts') && !file.endsWith('.d.cts') && (SUPPORTED_EXTENSIONS as readonly string[]).includes(path.extname(file).toLowerCase()));
 
 /** A path given to the analysis does not exist. */
@@ -62,7 +66,7 @@ export function discoverFiles(paths: readonly string[], options: DiscoverOptions
     if (relative && ignored(relative)) return;
     const stat = fs.statSync(absolute);
     if (stat.isFile()) {
-      if (isSupported(absolute, options.css ?? true)) found.add(relative);
+      if (isSupported(absolute, options.css ?? true, options.html ?? true)) found.add(relative);
       return;
     }
     if (!stat.isDirectory()) return;

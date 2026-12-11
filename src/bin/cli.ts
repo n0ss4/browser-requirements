@@ -10,7 +10,7 @@ import { compare, reportErrors } from '../model/compare.js';
 import { createGuardData } from '../model/guard.js';
 import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
-import type { CssMode, Report } from '../model/types.js';
+import type { CssMode, HtmlMode, Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
 import { checkGuardFiles, guardFiles, guardJson, writeGuardFiles } from '../output/guard-files.js';
 import { formatReport } from '../output/index.js';
@@ -58,6 +58,7 @@ interface AnalyzeFlags {
   inheritDevDependencies?: boolean;
   usage?: string;
   css?: CssMode;
+  html?: HtmlMode;
 }
 
 /** `--no-inherit` gives false; absent gives undefined so the config applies. */
@@ -84,7 +85,8 @@ function analyzeOptions(command: Command, withFormat: string[]): Command {
     .option('--no-inherit', "do not merge compatibility manifests published by dependencies")
     .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests')
     .option('--usage <audience>', 'audience for coverage: global, a country code (ES) or a browserslist stats file (default: config usage, then global)')
-    .addOption(new Option('--css <mode>', 'stylesheets: report (own minimums), count (like any feature) or off (default: config css, then report)').choices(['report', 'count', 'off']));
+    .addOption(new Option('--css <mode>', 'stylesheets: report (own minimums), count (like any feature) or off (default: config css, then report)').choices(['report', 'count', 'off']))
+    .addOption(new Option('--html <mode>', 'HTML documents: report (own minimums), count (like any feature) or off (default: config html, then report)').choices(['report', 'count', 'off']));
 }
 
 analyzeOptions(program.command('analyze').description('Compute the minimum browser versions the code needs, and why'), ['text', 'json', 'summary']).action(
@@ -101,6 +103,7 @@ analyzeOptions(program.command('analyze').description('Compute the minimum brows
       inheritDevDependencies: opts.inheritDevDependencies,
       usage: opts.usage,
       css: opts.css,
+      html: opts.html,
     });
     const color = !opts.output && opts.format !== 'json' && shouldColor();
     write(opts.output, formatReport(report, opts.format, { details: opts.details, color }));
@@ -144,6 +147,7 @@ analyzeOptions(program.command('check').description('Fail when the minimums exce
       inheritDevDependencies: opts.inheritDevDependencies,
       usage: opts.usage,
       css: opts.css,
+      html: opts.html,
     });
     const check = checkTargets(report, targets);
     if (opts.format === 'json') {

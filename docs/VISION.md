@@ -160,7 +160,8 @@ Trend lines over the project's history show when and why the requirements moved.
 
 > **CSS shipped in 0.5.0.** See [Stylesheets](css.md): CSS features with their own
 > minimums by default, because unsupported styles degrade instead of breaking; `css: "count"` counts them.
-> HTML (`<dialog>`, `popover`) is not built yet.
+> HTML is built for the next release: see [HTML pages](html.md). Elements and attributes have their own minimums
+> too (`html: "count"` counts them); inline scripts and styles are analysed as JavaScript and CSS.
 
 The same model (feature → per-browser minimum → limiting feature → location) applies to CSS
 (`:has()`, container queries, nesting) and HTML (`<dialog>`, `popover`). MDN browser-compat-data and

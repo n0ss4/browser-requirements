@@ -2,7 +2,7 @@ import { CSS_UNIT_GROUPS } from '../data/css.js';
 import { byId } from '../data/features.js';
 import { coreJsEntryFor, coreJsModulesFor, reviewedPackagesFor } from '../data/polyfills.js';
 import { NOT_GLOBAL, OWNER_ALIAS } from '../data/probes.js';
-import { EQUIVALENTS, SYNTAX } from '../data/remedies.js';
+import { EQUIVALENTS, HTML_POLYFILLS, SYNTAX } from '../data/remedies.js';
 import type { Feature, FeatureId, Finding, Remedy } from './types.js';
 
 export interface RemedyContext {
@@ -39,6 +39,12 @@ export function remedyFor(id: FeatureId, context: RemedyContext): Remedy {
     dependencies: [...new Set(context.findings.flatMap((f) => (f.origin.type === 'dependency' ? [f.origin.package] : [])))].sort(),
   };
   if (id.startsWith('css.')) return cssRemedy(id, feature?.name ?? id, where);
+  if (id.startsWith('html.')) {
+    const pkg = HTML_POLYFILLS[id];
+    return pkg
+      ? { feature: id, kind: 'polyfill', confidence: 'likely', polyfill: { import: `import '${pkg}';`, packages: [pkg], installed: false }, ...where }
+      : { feature: id, kind: 'guard', confidence: 'certain', guard: { reason: 'html-ignored' }, ...where };
+  }
   const example = guardExample(feature);
   const extra = { ...(example ? { example } : {}), ...where, ...(EQUIVALENTS[id] ? { equivalent: { ...EQUIVALENTS[id] } } : {}) };
 

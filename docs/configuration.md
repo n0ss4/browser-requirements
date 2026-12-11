@@ -48,6 +48,7 @@ with exit code `2` and a message saying what is wrong.
 | `inherit` | boolean | `true` | Merge the [compatibility manifests](manifests.md) of your dependencies. `--no-inherit` turns it off. |
 | `inheritDevDependencies` | boolean | `false` | Also follow `devDependencies` when inheriting, for apps that bundle libraries listed there. `--inherit-dev-dependencies` turns it on. |
 | `css` | string | `"report"` | [Stylesheets](css.md): `"report"` (their own minimums), `"count"` (like any feature) or `"off"`. `--css` overrides it. |
+| `html` | string | `"report"` | [HTML pages](html.md): `"report"` (their own minimums), `"count"` (like any feature) or `"off"`. `--html` overrides it. |
 | `usage` | string | `"global"` | Who [coverage](reading-the-report.md#coverage) is computed for: `"global"`, a country code (`"ES"`), or a browserslist statistics file, relative to the config file. `--usage` overrides it. |
 | `next` | object | | Options of the [Next.js adapter](integrations.md#nextjs). See [below](#nextjs-adapter-options). |
 | `guard` | object | | Files of the [runtime guard](runtime-guard.md). See [below](#runtime-guard-files). |

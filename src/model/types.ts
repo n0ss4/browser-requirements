@@ -17,7 +17,7 @@ export interface Location {
   column: number;
 }
 
-export type FeatureKind = 'syntax' | 'builtin-global' | 'builtin-static' | 'builtin-instance' | 'web-api' | 'css';
+export type FeatureKind = 'syntax' | 'builtin-global' | 'builtin-static' | 'builtin-instance' | 'web-api' | 'css' | 'html';
 
 export interface BaselineInfo {
   status: 'high' | 'low' | false;
@@ -150,6 +150,8 @@ export interface Report {
   coverage?: Coverage;
   /** Minimums of the stylesheets, in `css: "report"` mode when there are CSS findings (1.6.0). */
   styles?: Styles;
+  /** Minimums of the HTML documents, in `html: "report"` mode when there are HTML findings (1.7.0). */
+  markup?: Styles;
   /** Choices that change the minimums. */
   options: ReportOptions;
   /** Compatibility manifests inherited from dependencies (M4, FR-015). */
@@ -179,12 +181,17 @@ export interface ReportOptions {
   inheritDevDependencies: boolean;
   /** CSS findings count toward the minimums (`count`) or only toward `styles` (`report`, default) (1.6.0). */
   css?: CssMode;
+  /** HTML findings count toward the minimums (`count`) or only toward `markup` (`report`, default) (1.7.0). */
+  html?: HtmlMode;
 }
+
+/** How HTML documents are analysed (spec 007 FR-004); the same choices as for stylesheets. */
+export type HtmlMode = CssMode;
 
 /** How stylesheets are analysed (spec 006 FR-004). */
 export type CssMode = 'report' | 'count' | 'off';
 
-/** Minimums of the CSS findings alone, when they don't count (spec 006, report 1.6.0). */
+/** Minimums of the CSS (spec 006, report 1.6.0) or HTML (spec 007, 1.7.0) findings alone, when they don't count. */
 export interface Styles {
   browsers: BrowserMinimum[];
 }
@@ -321,6 +328,8 @@ export interface Config {
   usage?: string;
   /** How stylesheets are analysed: `report` (default), `count` or `off` (spec 006). */
   css?: CssMode;
+  /** How HTML documents are analysed: `report` (default), `count` or `off` (spec 007). */
+  html?: HtmlMode;
 }
 
 /** `guard` in the configuration file (spec 003, contracts/cli.md). */
@@ -342,7 +351,7 @@ export interface NextOptions {
   guard?: 'write' | 'check' | false;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.6.0';
+export const REPORT_SCHEMA_VERSION = '1.7.0';
 
 /** Who coverage is computed for (spec 005, research R1). */
 export interface Audience {
@@ -383,7 +392,8 @@ export interface Remedy {
   };
   transpile?: { by: 'transpiler' | 'bundler'; note?: string };
   /** CSS (spec 006): `css-fallback` can be detected with `@supports`; `css-undetectable` cannot. */
-  guard?: { reason: 'no-polyfill' | 'not-lowerable' | 'css-fallback' | 'css-undetectable' };
+  /** HTML (spec 007): `html-ignored`, older browsers ignore the element or attribute; the page loads without it. */
+  guard?: { reason: 'no-polyfill' | 'not-lowerable' | 'css-fallback' | 'css-undetectable' | 'html-ignored' };
   /** A feature-detection test the analysis recognises as a guard (research R6). */
   example?: string;
   /** Some counting finding is in the project's own code. */
@@ -401,7 +411,7 @@ export interface AfterFixes {
   met: boolean;
 }
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
-export const GUARD_SCHEMA_VERSION = '1.1.0';
+export const GUARD_SCHEMA_VERSION = '1.2.0';
 
 /** One browser of the guard data file (spec 003, data-model.md). Equal to the report's row. */
 export interface GuardBrowser {
@@ -414,7 +424,8 @@ export interface GuardBrowser {
 /** A limiting feature of the guard data file (research R4). */
 export interface GuardFeature {
   /** `css` (1.1.0): a stylesheet feature, counted with `css: "count"`; never probed, the version decides. */
-  kind: 'syntax' | 'builtin' | 'api' | 'css';
+  /** `html` (1.2.0): an HTML feature, counted with `html: "count"`; never probed either. */
+  kind: 'syntax' | 'builtin' | 'api' | 'css' | 'html';
   /** Non-empty property path from the global object; absent when the feature cannot be tested safely. */
   probe?: string[];
 }

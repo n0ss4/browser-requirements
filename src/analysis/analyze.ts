@@ -3,13 +3,13 @@ import path from 'node:path';
 import { DEFAULT_BROWSERS } from '../data/browsers.js';
 import { byId, datasets } from '../data/features.js';
 import { computeBaseline } from '../model/baseline.js';
-import { computeMinimums, countsIn, isCss, type CountOptions, type Inheritance } from '../model/minimums.js';
+import { computeMinimums, countsIn, isCss, isHtml, type CountOptions, type Inheritance } from '../model/minimums.js';
 import { computeCoverage, loadUsage, type Usage } from '../model/coverage.js';
 import { remediesFor } from '../model/remedies.js';
 import { compareSupport } from '../model/version.js';
 import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
 import { applyConfigSuppressions, applyInlineSuppressions, parseInlineSuppressions } from '../config/suppressions.js';
-import { REPORT_SCHEMA_VERSION, type BrowserId, type BuildInfo, type Config, type CssMode, type Disagreement, type Finding, type Inherited, type Location, type Polyfill, type Report, type Support, type UnmappedFile } from '../model/types.js';
+import { REPORT_SCHEMA_VERSION, type BrowserId, type BuildInfo, type Config, type CssMode, type HtmlMode, type Disagreement, type Finding, type Inherited, type Location, type Polyfill, type Report, type Support, type UnmappedFile } from '../model/types.js';
 import { TOOL_VERSION } from '../version.js';
 import { addBundledPackages, findConsumerPackage, readDependencies, type DependencyGraph } from './dependencies.js';
 import { discoverFiles, globToRegExp } from './files.js';
@@ -20,6 +20,7 @@ import { decodeOrUnmapped, loadSourceMap, mapPosition, sourceLine, sourceText, t
 import { defaultMapDir, sortUnits, type OutputUnit } from './units.js';
 import { SNIPPET_MAX, analyzeSource, type FileAnalysis } from './walk.js';
 import { analyzeCss, isStylesheet, type CommentSource } from './css.js';
+import { analyzeHtml, isMarkup } from './html.js';
 
 export interface AnalyzeOptions {
   /** Files or directories, relative to `root` or absolute. */
@@ -43,6 +44,8 @@ export interface AnalyzeOptions {
   usage?: string;
   /** Stylesheets: `report` (own minimums, default), `count` (like any feature) or `off` (spec 006). Default: config, else report. */
   css?: CssMode;
+  /** HTML documents: `report` (own minimums, default), `count` or `off` (spec 007). Default: config, else report. */
+  html?: HtmlMode;
 }
 
 const compareFindings = (a: Finding, b: Finding) =>
@@ -57,7 +60,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report> {
   const paths = options.paths.length > 0 ? options.paths : ['.'];
   const kind = options.kind ?? 'source';
   const settings = resolveSettings(options, root, paths);
-  const files = discoverFiles(paths, { root, kind, ignore: [...(settings.config.ignore ?? []), ...(options.ignore ?? [])], css: settings.css !== 'off' });
+  const files = discoverFiles(paths, { root, kind, ignore: [...(settings.config.ignore ?? []), ...(options.ignore ?? [])], css: settings.css !== 'off', html: settings.html !== 'off' });
   // Code is read one file at a time, so only one file's text and AST are in memory (research R10).
   const units: PendingUnit[] = files.map((file) => ({ file, read: () => fs.readFileSync(path.join(root, file), 'utf8') }));
   return assembleReport(analyseUnits(units, kind, root, settings), kind, root, files.length, settings);
@@ -82,7 +85,7 @@ export async function analyzeOutput(options: AnalyzeOutputOptions): Promise<Repo
     seen.add(u.file);
   }
   const settings = resolveSettings(options, root, ['.']);
-  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)) && (settings.css !== 'off' || !isStylesheet(u.file)));
+  const units = sortUnits(options.units).filter((u) => !settings.ignore.some((re) => re.test(u.file)) && (settings.css !== 'off' || !isStylesheet(u.file)) && (settings.html !== 'off' || !isMarkup(u.file)));
   const pending: PendingUnit[] = units.map((u) => ({
     file: u.file,
     read: () => u.code,
@@ -107,6 +110,8 @@ interface Settings {
   usage: Usage;
   /** How stylesheets are analysed (spec 006). */
   css: CssMode;
+  /** How HTML documents are analysed (spec 007). */
+  html: HtmlMode;
   /** `ignore` from the configuration and the options, as patterns over root-relative paths. */
   ignore: RegExp[];
 }
@@ -122,7 +127,8 @@ function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: 
   // A file from the options is relative to root; one from the config, to the config file. Recorded relative to root.
   const usage = options.usage !== undefined ? loadUsage(options.usage, { root }) : config.usage !== undefined ? relativeUsage(loadUsage(config.usage, { root: configDir }), configDir, root) : loadUsage('global', { root });
   const css = options.css ?? config.css ?? 'report';
-  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, coreJsInstalled, usage, css, ...(consumer ? { consumer } : {}) };
+  const html = options.html ?? config.html ?? 'report';
+  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, coreJsInstalled, usage, css, html, ...(consumer ? { consumer } : {}) };
 }
 
 /** A statistics file named in the config, recorded relative to the project root. */
@@ -176,7 +182,9 @@ function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', 
     // Each file's AST is dropped after this call (research R10).
     const result: Pick<FileAnalysis, 'findings' | 'errors' | 'specifiers' | 'installs'> & { parsed: CommentSource } = isStylesheet(file)
       ? { ...analyzeCss(file, code), specifiers: [], installs: [] }
-      : analyzeSource(file, code, { kind });
+      : isMarkup(file)
+        ? analyzeHtml(file, code, { kind, css: settings.css !== 'off' })
+        : analyzeSource(file, code, { kind });
     const firstError = result.errors[0];
     if (firstError) {
       out.skipped.push({ file, reason: `Syntax error at ${firstError.line}:${firstError.column}: ${firstError.message}` });
@@ -185,7 +193,7 @@ function analyseUnits(units: readonly PendingUnit[], kind: 'source' | 'output', 
     // Throws ConfigError for malformed inline suppressions.
     applyInlineSuppressions(result.findings, parseInlineSuppressions(file, result.parsed));
     let filePolyfills = [...polyfillsFromSpecifiers(result.specifiers), ...polyfillsFromInstalls(result.installs)];
-    if (kind === 'output') {
+    if (kind === 'output' && !isMarkup(file)) {
       // The map is dropped with the AST after each file (research R21).
       const loaded = mapOf(unit, code, root);
       if ('map' in loaded) {
@@ -245,7 +253,8 @@ function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: str
   const { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, consumer, coreJsInstalled, usage } = settings;
   // `off` analysed no stylesheet: recorded as `report`, the default, which leaves nothing out.
   const css = settings.css === 'count' ? 'count' : 'report';
-  const counting: CountOptions = { includePolyfilled, css };
+  const html = settings.html === 'count' ? 'count' : 'report';
+  const counting: CountOptions = { includePolyfilled, css, html };
   findings.sort(compareFindings);
   const polyfills = mergePolyfills(polyfillCandidates);
   markPolyfilled(findings, polyfills);
@@ -267,12 +276,14 @@ function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: str
     skipped,
     polyfills,
     unmapped,
-    options: { includePolyfilled, inheritDevDependencies, css },
+    options: { includePolyfilled, inheritDevDependencies, css, html },
     inherited: inheritance.inherited,
     remedies: remediesFor(findings.filter(countsIn({ options: counting })), coreJsInstalled),
   };
   const styleFindings = css === 'report' ? findings.filter(isCss) : [];
   if (styleFindings.length > 0) report.styles = { browsers: computeMinimums(styleFindings, browsers, byId, { includePolyfilled, css: 'count' }) };
+  const markupFindings = html === 'report' ? findings.filter(isHtml) : [];
+  if (markupFindings.length > 0) report.markup = { browsers: computeMinimums(markupFindings, browsers, byId, { includePolyfilled, html: 'count' }) };
   return { ...report, coverage: computeCoverage(report, usage) };
 }
 

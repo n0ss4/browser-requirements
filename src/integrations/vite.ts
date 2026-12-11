@@ -69,8 +69,12 @@ export function browserRequirements(options: IntegrationOptions = {}): Plugin[] 
     configResolved(resolved) {
       config = resolved;
     },
-    async generateBundle(output, bundle) {
-      await host.generateBundle(this as unknown as ContextLike, output, bundle as unknown as BundleLike);
+    // After Vite's own plugins, so the bundle holds what is written, index.html included (spec 007).
+    generateBundle: {
+      order: 'post',
+      async handler(output, bundle) {
+        await host.generateBundle(this as unknown as ContextLike, output, bundle as unknown as BundleLike);
+      },
     },
     buildApp: {
       order: 'post',
