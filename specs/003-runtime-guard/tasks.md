@@ -145,17 +145,17 @@ a fake global object and happy-dom (research R9).
 
 **Independent Test**: `onUnsupported` (in-app) and `window.browserRequirementsUnsupported` (script) are called once per unsupported result and never on support; with neither, no network API is touched.
 
-- [ ] T031 [P] [US4] Extend `tests/unit/browser-check.test.ts` and `tests/unit/guard-script.test.ts`: with spies on `fetch`, `XMLHttpRequest.prototype.open` and `navigator.sendBeacon`, neither the check nor the script calls them, with or without a callback (FR-013); the callback receives `browser`, `needs` and `missing`
-- [ ] T032 [US4] Fix anything T031 exposes in src/browser/core.ts or src/browser/script.ts (both callbacks are implemented in T015 and T028)
+- [X] T031 [P] [US4] Extend `tests/unit/browser-check.test.ts` and `tests/unit/guard-script.test.ts`: with spies on `fetch`, `XMLHttpRequest.prototype.open` and `navigator.sendBeacon`, neither the check nor the script calls them, with or without a callback (FR-013); the callback receives `browser`, `needs` and `missing`
+- [X] T032 [US4] Fix anything T031 exposes in src/browser/core.ts or src/browser/script.ts (both callbacks are implemented in T015 and T028)
 
 ---
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T033 [P] Write docs/runtime-guard.md (FR-015): both cases, a plain HTML page and a Vite + React example, the markup and classes, the CSS for engines without `hidden` support, the limits (scripts disabled → `<noscript>`, unrecognized browsers, syntax only detectable before the app, frozen UAs), and `onUnsupported` for analytics
-- [ ] T034 [P] Document the `guard` command in docs/cli.md, the `guard` key in docs/configuration.md, the `guard` option in docs/integrations.md, the new exports in docs/api.md, and link docs/runtime-guard.md from docs/README.md and README.md
-- [ ] T035 [P] Mark VISION idea 4 as shipped in docs/VISION.md with the differences from the proposal (script with embedded data, research R2), as ideas 1 and 2 are
-- [ ] T036 Run `pnpm typecheck`, `pnpm test` and the steps of specs/003-runtime-guard/quickstart.md; fix what fails
+- [X] T033 [P] Write docs/runtime-guard.md (FR-015): both cases, a plain HTML page and a Vite + React example, the markup and classes, the CSS for engines without `hidden` support, the limits (scripts disabled → `<noscript>`, unrecognized browsers, syntax only detectable before the app, frozen UAs), and `onUnsupported` for analytics
+- [X] T034 [P] Document the `guard` command in docs/cli.md, the `guard` key in docs/configuration.md, the `guard` option in docs/integrations.md, the new exports in docs/api.md, and link docs/runtime-guard.md from docs/README.md and README.md
+- [X] T035 [P] Mark VISION idea 4 as shipped in docs/VISION.md with the differences from the proposal (script with embedded data, research R2), as ideas 1 and 2 are
+- [X] T036 Run `pnpm typecheck`, `pnpm test` and the steps of specs/003-runtime-guard/quickstart.md; fix what fails
 
 ---
 

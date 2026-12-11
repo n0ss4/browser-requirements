@@ -48,6 +48,7 @@ with exit code `2` and a message saying what is wrong.
 | `inherit` | boolean | `true` | Merge the [compatibility manifests](manifests.md) of your dependencies. `--no-inherit` turns it off. |
 | `inheritDevDependencies` | boolean | `false` | Also follow `devDependencies` when inheriting, for apps that bundle libraries listed there. `--inherit-dev-dependencies` turns it on. |
 | `next` | object | | Options of the [Next.js adapter](integrations.md#nextjs). See [below](#nextjs-adapter-options). |
+| `guard` | object | | Files of the [runtime guard](runtime-guard.md). See [below](#runtime-guard-files). |
 
 ### Next.js adapter options
 
@@ -67,9 +68,26 @@ them from the `next` object of this file:
 | `check` | boolean or string | `false` | Fail the build when the targets aren't met; a string is a browserslist query. |
 | `report` | object | | Report files to write: `json`, `text`, `markdown` (paths relative to the project). |
 | `adapter` | string | | Another adapter (a module specifier) to call after this one. |
+| `guard` | `"write"`, `"check"` or `false` | `false` | Write or check the [runtime guard](runtime-guard.md) files after `next build`. |
 
 The other keys of the file (`browsers`, `targets`, `suppressions`…) apply to the Next.js build too. Other
 build tools take these options directly in their config; see [Build tool integrations](integrations.md).
+
+### Runtime guard files
+
+Where `guard` and the plugins' `guard` option write the [runtime guard](runtime-guard.md)'s files, relative
+to the config file:
+
+```json
+{ "guard": { "data": "src/browser-requirements.json", "script": "public/browser-guard.js" } }
+```
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `data` | `browser-requirements.json` | The data file you import in the app. |
+| `script` | | The pre-app script. Without it, no script is written or checked. |
+
+`--data` and `--script` on the command line take precedence.
 
 ### Browser ids
 

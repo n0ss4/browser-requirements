@@ -124,6 +124,7 @@ Every entry point takes the same options. Configuration fields override
 | `report` | `{ json?, text?, markdown? }` | none | Report files to write, relative to the project root. |
 | `check` | `boolean \| string` | `false` | Fail the build when the code needs more than the targets. A string is a browserslist query that replaces the targets. |
 | `manifest` | `'write' \| 'check' \| false` | `false` | Write or check the package's [compatibility manifest](manifests.md) (libraries). |
+| `guard` | `'write' \| 'check' \| false` | `false` | Write or check the [runtime guard](runtime-guard.md)'s data file and script. |
 | `dev` | `boolean` | `false` | [Development warnings](#development-warnings). |
 | `include` / `exclude` | `string[]` | every browser-facing JS output | Globs over output paths (root-relative). |
 | `enabled` | `boolean` | `true` | `false` makes the plugin do nothing. So does the environment variable `BROWSER_REQUIREMENTS=off`. |
@@ -175,6 +176,18 @@ browserRequirements({ manifest: 'check' })  // fails the build when it is out of
 
 The result is the same as [`manifest --write` / `--check`](manifests.md) on the build output. Like the
 CLI, the manifest describes only the package's own code.
+
+## Runtime guard files
+
+```ts
+browserRequirements({ guard: 'write' })  // writes browser-requirements.json after each production build
+browserRequirements({ guard: 'check' })  // fails the build when it is out of date (for CI)
+```
+
+The result is the same as [`guard --write` / `--check --kind output`](cli.md#guard) on the build output. The
+paths, and whether a pre-app script is written too, come from [`guard` in the config
+file](configuration.md#runtime-guard-files). Only these files are written: the build's output is unchanged.
+See [Telling users their browser is too old](runtime-guard.md).
 
 ## Development warnings
 

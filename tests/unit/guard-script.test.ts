@@ -118,6 +118,22 @@ describe('pre-app script (spec 003 US3, research R7)', () => {
   });
 });
 
+describe('nothing is sent anywhere (spec 003 FR-013, US4)', () => {
+  it('the script never touches the network, with or without the hook', () => {
+    const fetchSpy = vi.spyOn(window, 'fetch');
+    const open = vi.spyOn(window.XMLHttpRequest.prototype, 'open');
+    const beacon = vi.fn();
+    Object.defineProperty(window.navigator, 'sendBeacon', { value: beacon, configurable: true });
+    setUserAgent(OLD_SAFARI);
+    runScript();
+    window.browserRequirementsUnsupported = () => {};
+    runScript();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(beacon).not.toHaveBeenCalled();
+  });
+});
+
 describe('guardScript', () => {
   it('embeds the data safely inside a script element', () => {
     const tricky = { ...DATA, generator: { name: 'browser-requirements', version: `</script><b>${String.fromCharCode(0x2028)}` } };

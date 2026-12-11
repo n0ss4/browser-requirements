@@ -219,3 +219,22 @@ describe('checkBrowser (research R6)', () => {
     expect(checkBrowser(DATA)).toMatchObject({ supported: true, browser: null, decidedBy: ['features'] });
   });
 });
+
+describe('nothing is sent anywhere (spec 003 FR-013, US4)', () => {
+  it('the check never touches the network, with or without a callback', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const beacon = vi.fn();
+    const global = { ...MODERN, fetch: vi.fn(), XMLHttpRequest: vi.fn(), navigator: { sendBeacon: beacon } };
+    const received: unknown[] = [];
+    checkBrowser(DATA, { userAgent: UA.safari, global });
+    checkBrowser(DATA, { userAgent: UA.safari, global, onUnsupported: (r) => received.push(r) });
+    checkBrowser(DATA, { userAgent: UA.chrome, global, onUnsupported: (r) => received.push(r) });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(global.XMLHttpRequest).not.toHaveBeenCalled();
+    expect(beacon).not.toHaveBeenCalled();
+    expect(received).toHaveLength(1);
+    expect(received[0]).toMatchObject({ browser: { id: 'safari', version: '15.4' }, needs: '16', missing: [] });
+    fetchSpy.mockRestore();
+  });
+});
