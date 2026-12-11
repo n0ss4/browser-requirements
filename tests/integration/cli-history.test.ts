@@ -92,6 +92,12 @@ describe('history (spec 008)', () => {
     expect(result.entries[3]!.error).toBeUndefined();
   });
 
+  it('works from a subdirectory, with paths relative to it', async () => {
+    const sub = await history({ root: path.join(dir, 'src'), browsers: ['safari'] });
+    expect(sub.entries.map((e) => e.subject)).toEqual(['feat: first version', 'feat: sort the cart', 'refactor: no toSorted', 'style: rename']);
+    expect(sub.entries[1]!.changes[0]!.features[0]!.location).toEqual({ file: 'sort.js', line: 1, column: 34 });
+  });
+
   it('cuts the list at --max and says so (FR-004)', async () => {
     const cut = await history({ paths: ['src'], root: dir, max: 2, browsers: ['safari'] });
     expect(cut.entries.map((e) => e.subject)).toEqual(['refactor: no toSorted', 'style: rename']);

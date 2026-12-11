@@ -12,7 +12,7 @@
 
 ## R2 Pathspecs
 
-- Paths are relative to where the command runs; they are passed as `:(top)<prefix>/<path>` so `log` and
+- Where the command runs inside the repository comes from `git rev-parse --show-prefix` (comparing paths fails on Windows, where git and Node spell directories differently). Paths are relative to it; they are passed as `:(top)<prefix>/<path>` so `log` and
   `ls-tree` agree regardless of the directory git runs in. The config file at the root and next to a single
   path is included, so config changes are commits of the history too.
 

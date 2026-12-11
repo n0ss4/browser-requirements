@@ -61,8 +61,9 @@ export async function history(options: HistoryOptions = {}): Promise<History> {
   const max = options.max ?? 20;
   if (!Number.isInteger(max) || max < 1) throw new HistoryError('max must be a positive integer');
 
-  const top = git(['rev-parse', '--show-toplevel'], root).toString().trim();
-  const prefix = path.relative(fs.realpathSync(top), fs.realpathSync(root)).split(path.sep).join('/');
+  // Where `root` is in the repository, from git itself: comparing paths fails on Windows, where git and
+  // Node spell the same directory differently (short names, drive letters, slashes).
+  const prefix = git(['rev-parse', '--show-prefix'], root).toString().trim().replace(/\/$/, '');
   const configSpecs = [CONFIG_FILE, ...(paths.length === 1 ? [path.posix.join(paths[0]!.split(path.sep).join('/'), CONFIG_FILE)] : [])];
   const specs = [...new Set([...paths, ...configSpecs])].map((p) => `:(top)${path.posix.join(prefix, p.split(path.sep).join('/'))}`);
 
