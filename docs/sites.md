@@ -22,6 +22,17 @@ The same table, the coverage line, the styles and markup lines, and `--details`,
 `--format summary` work as for [`analyze`](cli.md#analyze). In JSON, `analyzed.url` holds the page
 address after redirects and the User-Agent used.
 
+## A site that works today
+
+A published site already runs in today's browsers. So when a feature is missing in the current release
+of a browser (WebXR in Firefox and Safari, `<meta name="theme-color">` in Firefox), the site must work
+without it there: it uses it only where available, and it doesn't count, in that browser or any other.
+Partial support counts as support for the same reason.
+
+These features are listed apart: "Used only where available" in the text, `optional.missingIn` on each
+finding in JSON (and `options.worksToday`), and on the web page. `--count-missing` turns this off and
+reads the site like your own code, where a missing feature is a requirement.
+
 ## The web page
 
 ```bash
@@ -67,14 +78,15 @@ uses, not that the site was tried:
 - **No source maps, no packages.** Findings are not blamed on npm packages, and polyfills are only
   recognised by their patterns.
 - **Feature checks the reading doesn't recognise.** Minified code tests for features in many ways. Common
-  ones are recognised (`typeof`, `in`, `?.`, `!x`, comparisons, checks stored in variables), but code
+  ones are recognised (`typeof`, `in`, `?.` and its compiled form, `!x`, comparisons, terser's
+  `'u' > typeof x`, checks stored in variables or returned by small functions), but code
   that only runs in some cases (a VR session, a touch event) still counts. A minimum that looks too high
   usually comes from such code: check the feature named and its line.
 - **What the server sends to others.** Sites can send different code to other browsers, to other
   countries, or to signed-in users. Only what was sent to this request is read.
 - **What runs later is not followed**: scripts added by code at run time, workers, iframes, and
   `@import` in stylesheets.
-- Partial support counts as not supported, as everywhere in the tool, with the partial version shown.
+- "Current release" is the one in the support data the tool ships, shown as `BCD` in the report.
 
 For your own site, analysing the build ([Analysing your build](build-output.md)) is more exact: it
 follows source maps to your files and your dependencies.

@@ -27,7 +27,7 @@ export const PAGE = `<!doctype html>
     </table>
     <div id="extra"></div>
     <details id="skipped-box" hidden><summary id="skipped-title"></summary><ul id="skipped"></ul></details>
-    <p class="note">Static reading of what the server sent to a current desktop Chrome. Code that tests for a feature before using it, in ways the reading doesn't recognise, can make a minimum look higher than it is: check the feature named. Scripts added at run time, workers and iframes are not followed.</p>
+    <p class="note">Static reading of what the server sent to a current desktop Chrome, assuming the site works in today's browsers: what one of them lacks is not counted, and partial support counts. Code that only runs in some cases, or checks for a feature in ways the reading doesn't recognise, can still make a minimum look higher than it is: check the feature named. Scripts added at run time, workers and iframes are not followed.</p>
   </section>
 </main>
 <footer><p>Made with <a href="https://github.com/n0ss4/browser-requirements">browser-requirements</a>. Support data: MDN browser-compat-data.</p></footer>
@@ -92,11 +92,16 @@ function show(data) {
   const extra = $('extra');
   extra.replaceChildren();
   const line = (label, list, note) => {
-    if (!list || !list.some((b) => b.minimum !== null)) return;
-    extra.append(text('p', label + ': ' + list.filter((b) => b.minimum !== null).map((b) => b.name + ' ' + version(b.minimum)).join(' · ') + '. ' + note));
+    const known = (list || []).filter((b) => b.minimum !== null && b.minimum !== 'not-supported');
+    if (known.length === 0) return;
+    extra.append(text('p', label + ': ' + known.map((b) => b.name + ' ' + version(b.minimum)).join(' · ') + '. ' + note));
   };
   line('Styles look as written from', data.styles, 'Older browsers ignore those styles: the page works but looks different.');
   line('Markup fully supported from', data.markup, 'Older browsers ignore those elements and attributes.');
+  if (data.optional.length > 0) {
+    const names = data.optional.slice(0, 6).map((o) => o.name + ' (not in ' + o.missingIn.join(', ') + ')').join(' · ');
+    extra.append(text('p', 'Used only where available, not counted: ' + names + (data.optional.length > 6 ? ' and ' + (data.optional.length - 6) + ' more' : '') + '. A current browser lacks them and the site works there, so it does without them.'));
+  }
   const skipped = $('skipped');
   skipped.replaceChildren(...data.skipped.map((s) => text('li', s.file + ': ' + s.reason)));
   $('skipped-title').textContent = data.skipped.length + ' file' + (data.skipped.length === 1 ? '' : 's') + ' not read';

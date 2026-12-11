@@ -264,6 +264,7 @@ browser-requirements site <address> [options]
 | `--details` | | Text format: next limiting features and all findings |
 | `--user-agent <ua>` | a current desktop Chrome | The User-Agent the site is fetched with |
 | `--public-only` | | Refuse addresses on private networks, as the web server does |
+| `--count-missing` | | Count features a current browser lacks, and partial support as none. By default the site is assumed to work in today's browsers ([why](sites.md#a-site-that-works-today)) |
 | `--browsers`, `--include-polyfilled`, `--usage`, `--css`, `--html` | | As for `analyze` |
 
 - A bare domain (`example.com`) means `https://example.com/`. Only `http` and `https`.

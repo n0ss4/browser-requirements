@@ -10,6 +10,7 @@ import webFeatures from 'web-features/data.json' with { type: 'json' };
 import { buildFeatures, type BcdData, type WebFeaturesData } from './lib/build-features.js';
 import { buildPolyfills } from './lib/build-polyfills.js';
 import { GLOBAL_SINGLETONS } from '../src/data/globals.js';
+import { DEFAULT_BROWSERS } from '../src/data/browsers.js';
 
 const require = createRequire(import.meta.url);
 
@@ -48,6 +49,13 @@ const output = {
     'web-features': webFeaturesVersion,
     'core-js-compat': packageVersion('core-js-compat'),
   },
+  /** Each browser's current release when the data was generated: a site that works today works there (spec 009). */
+  current: Object.fromEntries(
+    DEFAULT_BROWSERS.map((browser) => {
+      const releases = (bcd as unknown as { browsers: Record<string, { releases: Record<string, { status: string }> }> }).browsers[browser]!.releases;
+      return [browser, Object.keys(releases).find((version) => releases[version]!.status === 'current')];
+    }),
+  ),
   features,
   polyfills,
 };

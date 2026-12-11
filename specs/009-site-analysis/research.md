@@ -27,6 +27,20 @@
   API that returns a summary (not the thousands of findings), 2 analyses at a time, 10 per client per
   minute, 4 KB request bodies.
 
+## R6 A site that works today
+
+- **Decision**: in site analysis, a feature not fully supported (partial counts) in the current release of
+  one of the default browsers is optional and doesn't count; partial support counts as support. The
+  current releases are stored with the generated data (BCD `status: current`).
+- **Rationale**: the user reported github.com as "Firefox not supported" while it works in Firefox. A site
+  that runs in a browser today can't require what that browser lacks; so the feature is detected at run
+  time or in a path that is not taken, in every browser. Deterministic and explainable, unlike guessing
+  from code shape.
+- **Benchmark**: github.com: Firefox and Safari "not supported" → 148 and 26; wikipedia.org: Chrome 47,
+  Firefox 66, Safari 10.1.
+- **Not solved**: a feature that reached one browser recently (SharedWorker in Chrome for Android 148),
+  behind a check static reading can't follow, still raises that browser's minimum.
+
 ## R5 Minified code checks
 
 - **Decision**: add the check patterns found on real sites (google.com, github.com): negated reads,

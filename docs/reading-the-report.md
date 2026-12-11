@@ -104,6 +104,12 @@ const ok = !!document.startViewTransition;               // a check, not a use
 X.prototype[Symbol.dispose] = close;                     // defining it is harmless
 ```
 
+### Optional
+
+Only in the analysis of a [published site](sites.md#a-site-that-works-today) (`options.worksToday`): the
+feature is missing in the current release of the browsers in `optional.missingIn`, and the site works
+there, so it uses the feature only where available. It never counts.
+
 ### Suppressed
 
 A finding you told the tool to ignore, with a reason. It stays in the report but never counts. See

@@ -15,6 +15,8 @@ type Element = DefaultTreeAdapterMap['element'];
 export interface AnalyzeUrlOptions extends Pick<AnalyzeOptions, 'browsers' | 'includePolyfilled' | 'usage' | 'css' | 'html'>, FetchLimits {
   /** At most this many files besides the page. Default 60. */
   maxFiles?: number;
+  /** A published site works in today's browsers: features missing in one of them don't count (spec 009). Default true. */
+  worksToday?: boolean;
   /** All files together, decompressed. Default 25 MB. */
   maxTotalBytes?: number;
   /** Downloads at a time. Default 6. */
@@ -105,6 +107,7 @@ export async function analyzeUrl(input: string, options: AnalyzeUrlOptions = {})
       units,
       root,
       inherit: false,
+      worksToday: options.worksToday ?? true,
       ...(options.browsers ? { browsers: options.browsers } : {}),
       ...(options.includePolyfilled !== undefined ? { includePolyfilled: options.includePolyfilled } : {}),
       ...(options.usage ? { usage: options.usage } : {}),

@@ -22,6 +22,13 @@
 
 - [X] T010 [US3] Private-address, limits and rate tests in tests/integration/site.test.ts (SC-002)
 
-## Phase 5: Polish
+## Phase 5: US4 No impossible answers (P1)
+
+- [X] T012 [US4] Current releases in scripts/generate-data.ts and src/data/features.ts (`missingToday`)
+- [X] T013 [US4] `worksToday`, `finding.optional`, partial support in src/analysis/analyze.ts, src/model/minimums.ts, schema
+- [X] T014 [US4] Text line, web page, `--count-missing`; tests in tests/integration/site.test.ts
+- [X] T015 [US4] More minified checks (FR-010) in src/analysis/walk.ts and guards.ts with tests
+
+## Phase 6: Polish
 
 - [X] T011 Exports in src/index.ts; docs/sites.md, cli, api, reading-the-report, README, docs/README, VISION

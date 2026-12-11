@@ -22,7 +22,7 @@ const FILES: Record<string, { type: string; body: string }> = {
 <script nomodule src="/legacy.js"></script>
 </head><body><dialog open>hi</dialog><script>const sorted = [3, 1].toSorted();</script></body></html>`,
   },
-  '/classic.js': { type: 'text/javascript', body: 'const groups = Object.groupBy([1, 2], (n) => n % 2);\n' },
+  '/classic.js': { type: 'text/javascript', body: 'const groups = Object.groupBy([1, 2], (n) => n % 2);\nfunction vr(s, gl) { return new XRWebGLLayer(s, gl); }\n' },
   '/app/main.js': { type: 'text/javascript', body: "import { helper } from './helper.js';\nhelper();\n" },
   '/app/helper.js': { type: 'text/javascript', body: 'export function helper() { return structuredClone({ a: 1 }); }\n' },
   '/legacy.js': { type: 'text/javascript', body: 'Promise.withResolvers();\n' },
@@ -83,6 +83,17 @@ describe('analyzeUrl (spec 009)', () => {
     expect(files).toContain(`${host}/(page)`);
     expect(report.analyzed.files).toBe(5);
     expect(report.unmapped).toEqual([]);
+  });
+
+  it('does not count what a current browser lacks: the site works there without it', async () => {
+    const report = await analyzeUrl(base + '/', local);
+    expect(report.options.worksToday).toBe(true);
+    const xr = report.findings.find((f) => f.feature === 'api.XRWebGLLayer');
+    expect(xr?.optional?.missingIn).toContain('firefox');
+    expect(report.browsers.find((b) => b.browser === 'firefox')?.minimum).not.toBe('not-supported');
+    expect(report.browsers.every((b) => !b.limitedBy.includes('api.XRWebGLLayer'))).toBe(true);
+    const strict = await analyzeUrl(base + '/', { ...local, worksToday: false });
+    expect(strict.browsers.find((b) => b.browser === 'firefox')?.minimum).toBe('not-supported');
   });
 
   it('produces a report that matches the report schema', async () => {

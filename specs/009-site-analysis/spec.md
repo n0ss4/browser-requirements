@@ -63,6 +63,14 @@ versions, features, coverage, styles and markup, and files not read.
 2. **Given** a too large, too slow, or too many files, **Then** limits apply and are reported.
 3. **Given** more than the allowed analyses, **Then** 429.
 
+### User Story 4 - No impossible answers (Priority: P1)
+
+Reported after the first version: github.com said Firefox could not run it, but it does.
+
+1. **Given** a site whose code uses a feature a current browser lacks (WebXR, Web Share), **Then** that
+   browser is not reported as unable to run it, and the feature raises no minimum elsewhere.
+2. **Given** `--count-missing`, **Then** those features count as in a project analysis.
+
 ### Edge Cases
 
 - Minified code tests for features in many ways; common ones are recognised so a site isn't reported as
@@ -87,6 +95,13 @@ versions, features, coverage, styles and markup, and files not read.
   symbol used only as a member key or called optionally; a stored read used only through `?.` or
   comparisons; `if (d?.x)` as a check of `d`; and a method name the bundle defines itself stays probable.
 - **FR-008**: Library API `analyzeUrl()`, `FetchError`.
+- **FR-009**: A published site is assumed to work in today's browsers: a feature missing in the current
+  release of any default browser is optional (`finding.optional.missingIn`) and doesn't count anywhere;
+  partial support counts as support. `--count-missing` / `worksToday: false` turn this off.
+- **FR-010**: More minified checks: `'u' > typeof X` (terser), compiled optional chaining
+  (`null == (e = X.m) ? void 0 : e.y`), the else branch of an absence test, a stored check compared with
+  `undefined` before an early exit, and a function that only returns a read, called where its result is
+  only tested.
 
 ## Success Criteria *(mandatory)*
 

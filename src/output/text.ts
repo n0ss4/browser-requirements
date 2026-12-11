@@ -133,6 +133,14 @@ export function reportToText(report: Report, options: TextOptions = {}): string 
     lines.push(s('yellow', `Could rise to ${targets} if ${probableCount} probable finding${probableCount === 1 ? ' is' : 's are'} confirmed`) + (options.details ? '' : s('dim', ' (see --details)')));
   }
 
+  if (report.options.worksToday) {
+    // Spec 009: a site that works in today's browsers can't depend on what one of them lacks.
+    const optional = [...new Set(findings.filter((f) => f.optional && !f.guarded).map((f) => f.name))].sort();
+    if (optional.length > 0) {
+      const shown = optional.slice(0, 4).join(', ') + (optional.length > 4 ? ` and ${optional.length - 4} more` : '');
+      lines.push(s('dim', `Used only where available (missing in a current browser, so the site works without them): ${shown}`));
+    }
+  }
   const guarded = findings.filter((f) => f.guarded).length;
   const suppressed = findings.filter((f) => f.suppressed).length;
   const polyfilled = report.polyfills.length > 0 ? ` · Polyfilled: ${report.polyfills.length}${report.options.includePolyfilled ? ' (counted)' : ''}` : '';
@@ -215,6 +223,7 @@ function details(report: Report, s: ReturnType<typeof styler>): string[] {
     for (const f of report.findings) {
       const notes = [
         f.guarded ? 'guarded' : '',
+        f.optional ? `optional, missing in ${f.optional.missingIn.map(browserName).join(', ')}` : '',
         isCss(f) && report.options.css !== 'count' ? 'style, not counted' : '',
         isHtml(f) && report.options.html !== 'count' ? 'markup, not counted' : '',
         f.suppressed ? `suppressed: ${f.suppressed.reason}` : '',

@@ -84,6 +84,11 @@ export interface Finding {
   suppressed?: Suppressed;
   /** Covered by a polyfill found anywhere in the analysis. */
   polyfilled?: Omit<Polyfill, 'feature'>;
+  /**
+   * Site analysis (spec 009, 1.8.0): the feature is missing in the current release of these browsers, and a
+   * site that works there today can't depend on it, so it is used only where available and doesn't count.
+   */
+  optional?: { missingIn: BrowserId[] };
   /** The source line, trimmed, max 120 characters. */
   snippet: string;
 }
@@ -180,6 +185,8 @@ export interface ReportOptions {
   includePolyfilled: boolean;
   /** devDependencies were followed when inheriting manifests (1.2.0). */
   inheritDevDependencies: boolean;
+  /** Site analysis: features missing in a current browser are optional and don't count (1.8.0). */
+  worksToday?: boolean;
   /** CSS findings count toward the minimums (`count`) or only toward `styles` (`report`, default) (1.6.0). */
   css?: CssMode;
   /** HTML findings count toward the minimums (`count`) or only toward `markup` (`report`, default) (1.7.0). */

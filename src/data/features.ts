@@ -1,12 +1,28 @@
-import type { Datasets, Feature, FeatureId } from '../model/types.js';
+import type { BrowserId, Datasets, Feature, FeatureId } from '../model/types.js';
+import { compareSupport } from '../model/version.js';
 import data from './generated/features.json' with { type: 'json' };
 
 interface FeatureData {
   datasets: Datasets;
+  current: Record<BrowserId, string>;
   features: Feature[];
 }
 
 const generated = data as unknown as FeatureData;
+
+/** Each browser's current release in the data (spec 009). */
+export const CURRENT_RELEASES: Readonly<Record<BrowserId, string>> = generated.current;
+
+/**
+ * Browsers whose current release lacks full support for the feature (spec 009). Unknown support is not
+ * counted as missing.
+ */
+export function missingToday(feature: Feature): BrowserId[] {
+  return (Object.keys(CURRENT_RELEASES) as BrowserId[]).filter((browser) => {
+    const support = feature.support[browser];
+    return support === 'not-supported' || (support !== undefined && support !== 'unknown' && compareSupport(support, CURRENT_RELEASES[browser]!) > 0);
+  });
+}
 
 const byIdIndex = new Map<FeatureId, Feature>();
 const staticIndex = new Map<string, Feature>();

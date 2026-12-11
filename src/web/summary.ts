@@ -14,6 +14,8 @@ export interface SiteSummary {
   markup?: { browser: string; name: string; minimum: Support | null }[];
   skipped: Report['skipped'];
   counted: number;
+  /** Features missing in a current browser: used only where available, not counted (spec 009). */
+  optional: { name: string; missingIn: string[] }[];
   guarded: number;
   datasets: Report['datasets'];
   tool: string;
@@ -48,6 +50,9 @@ export function summarize(report: Report): SiteSummary {
     ...(markup ? { markup } : {}),
     skipped: report.skipped,
     counted: counted.length,
+    optional: [...new Map(report.findings.filter((f) => f.optional && !f.guarded).map((f) => [f.name, f.optional!.missingIn.map((b) => BROWSER_NAMES[b] ?? b)])).entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([name, missingIn]) => ({ name, missingIn })),
     guarded: report.findings.filter((f) => f.guarded).length,
     datasets: report.datasets,
     tool: report.tool.version,

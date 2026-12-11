@@ -320,10 +320,12 @@ program
   .addOption(new Option('--html <mode>', 'HTML: report, count or off').choices(['report', 'count', 'off']))
   .option('--user-agent <ua>', 'User-Agent to fetch with (default: a current desktop Chrome)')
   .option('--public-only', 'refuse addresses that resolve to private networks (as a public server must)')
-  .action(async (address: string, opts: { format: 'text' | 'json' | 'summary'; output?: string; browsers?: string[]; details?: boolean; includePolyfilled?: boolean; usage?: string; css?: CssMode; html?: HtmlMode; userAgent?: string; publicOnly?: boolean }) => {
+  .option('--count-missing', "also count features a current browser lacks, and partial support as none (by default the site is assumed to work in today's browsers)")
+  .action(async (address: string, opts: { format: 'text' | 'json' | 'summary'; output?: string; browsers?: string[]; details?: boolean; includePolyfilled?: boolean; usage?: string; css?: CssMode; html?: HtmlMode; userAgent?: string; publicOnly?: boolean; countMissing?: boolean }) => {
     if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
     const report = await analyzeUrl(address, {
       publicOnly: opts.publicOnly === true,
+      worksToday: opts.countMissing !== true,
       ...(opts.browsers ? { browsers: opts.browsers } : {}),
       ...(opts.includePolyfilled ? { includePolyfilled: true } : {}),
       ...(opts.usage ? { usage: opts.usage } : {}),

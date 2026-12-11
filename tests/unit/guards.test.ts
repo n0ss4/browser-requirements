@@ -115,3 +115,46 @@ describe('stored reads and own methods in build output (spec 009)', () => {
     expect(wrapped.every((f) => f.confidence === 'certain')).toBe(true);
   });
 });
+
+describe('else branches of checks (spec 009)', () => {
+  it('guards the else branch of a test for absence', () => {
+    expect(scan('const s = "function" != typeof navigator.share ? null : (e) => navigator.share(e);').filter((f) => f.feature === 'api.Navigator.share').every((f) => f.guarded)).toBe(true);
+    expect(scan('if (!navigator.share) copy(); else navigator.share(d);').filter((f) => f.feature === 'api.Navigator.share').every((f) => f.guarded)).toBe(true);
+    expect(scan('if (navigator.share) a(); else navigator.share(d);').filter((f) => f.feature === 'api.Navigator.share').map((f) => f.guarded)).toContain(false);
+  });
+});
+
+describe('compiled optional chaining (spec 009)', () => {
+  const guarded = (code: string, feature: string) => scan(code).filter((f) => f.feature === feature).map((f) => f.guarded);
+  it('an assignment that only feeds a test is detection', () => {
+    expect(guarded('let e; const l = null == (e = globalThis.trustedTypes) ? void 0 : e.emptyHTML;', 'api.trustedTypes')).toEqual([true]);
+    expect(guarded('let c; (c = window.navigation) && (c = c.activation);', 'api.Window.navigation')).toEqual([true]);
+  });
+  it('an assignment used as a value still counts', () => {
+    expect(guarded('let c; c = window.navigation; c.navigate("/");', 'api.Window.navigation')).toEqual([false]);
+  });
+});
+
+describe('stored checks compared with undefined (spec 009)', () => {
+  it('guards uses after an early exit on the stored read being undefined', () => {
+    const code = 'function m(t) { let r = window.trustedTypes; if (void 0 === r) return t; return r.createPolicy("x", {}); }';
+    expect(scan(code).filter((f) => f.feature.startsWith('api.TrustedTypePolicyFactory') || f.feature === 'api.trustedTypes').every((f) => f.guarded)).toBe(true);
+    const unchecked = 'function m(t) { let r = window.trustedTypes; if (void 0 === t) return t; return r.createPolicy("x", {}); }';
+    expect(scan(unchecked).filter((f) => f.feature === 'api.trustedTypes').some((f) => !f.guarded)).toBe(true);
+  });
+});
+
+describe('minified checks (spec 009)', () => {
+  const guarded = (code: string, feature: string) => scan(code).filter((f) => f.feature === feature).map((f) => f.guarded);
+  it("'u' > typeof X is typeof X !== 'undefined'", () => {
+    expect(guarded('const n = "u" > typeof trustedTypes ? trustedTypes : void 0;', 'api.trustedTypes').every(Boolean)).toBe(true);
+    expect(guarded('if ("u" < typeof structuredClone) throw 0; else structuredClone(x);', 'api.structuredClone').every(Boolean)).toBe(true);
+    expect(guarded('const n = "u" < typeof trustedTypes ? trustedTypes : void 0;', 'api.trustedTypes')).toContain(false);
+  });
+  it('a getter whose result is only tested', () => {
+    expect(guarded('function l() { return window.trustedTypes; } function c(e) { return l()?.isHTML(e) ?? false; }', 'api.trustedTypes')).toEqual([true]);
+    expect(guarded('function l() { return window.trustedTypes; } function c() { return l().createPolicy("x"); }', 'api.trustedTypes')).toEqual([false]);
+    expect(guarded('function l(d) { return navigator.share(d); } function c(d) { return l(d)?.then(f); }', 'api.Navigator.share')).toEqual([false]);
+  });
+});
+

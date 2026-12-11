@@ -149,6 +149,7 @@ stylesheets that can't be fetched are listed in `skipped`.
 | `maxBytes` | `number` | `5000000` | Per file, after decompression |
 | `maxFiles` | `number` | `60` | Scripts and stylesheets read |
 | `maxTotalBytes` | `number` | `25000000` | For the whole site |
+| `worksToday` | `boolean` | `true` | Features missing in a current browser are optional and don't count; partial support counts ([why](sites.md#a-site-that-works-today)) |
 | `browsers`, `includePolyfilled`, `usage`, `css`, `html` | | | As for `analyze` |
 
 ```ts
