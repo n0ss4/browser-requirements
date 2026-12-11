@@ -1,4 +1,4 @@
-import type { BrowserId, CssMode, BrowserMinimum, Feature, FeatureId, Finding, Inherited, InheritedPackage, Manifest, NextFeature, PackageRef, Report, Support } from './types.js';
+import type { BrowserId, CssMode, HtmlMode, BrowserMinimum, Feature, FeatureId, Finding, Inherited, InheritedPackage, Manifest, NextFeature, PackageRef, Report, Support } from './types.js';
 import { compareSupport, maxSupport } from './version.js';
 
 const NEXT_LIMIT = 5;
@@ -8,14 +8,19 @@ export interface CountOptions {
   includePolyfilled?: boolean;
   /** CSS findings count only with `count` (spec 006 FR-004); `report` and absent leave them out. */
   css?: CssMode;
+  /** HTML findings count only with `count` (spec 007 FR-004); `report` and absent leave them out. */
+  html?: HtmlMode;
 }
 
 /** A finding of a stylesheet (spec 006). */
 export const isCss = (f: { feature: string }) => f.feature.startsWith('css.');
 
+/** A finding of an HTML document's markup (spec 007); its inline CSS and scripts are CSS and JavaScript. */
+export const isHtml = (f: { feature: string }) => f.feature.startsWith('html.');
+
 /** Not guarded, suppressed or (by default) polyfilled: the finding is a real requirement if confirmed. */
 const isRequirement = (f: Finding, options: CountOptions) =>
-  !f.guarded && !f.suppressed && (!f.polyfilled || options.includePolyfilled === true) && (options.css === 'count' || !isCss(f));
+  !f.guarded && !f.suppressed && (!f.polyfilled || options.includePolyfilled === true) && (options.css === 'count' || !isCss(f)) && (options.html === 'count' || !isHtml(f));
 
 /** A finding counts toward minimums only if certain and a requirement (data-model.md, M3 changes). */
 export const counts = (f: Finding, options: CountOptions = {}) => f.confidence === 'certain' && isRequirement(f, options);

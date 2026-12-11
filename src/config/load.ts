@@ -10,8 +10,8 @@ export class ConfigError extends Error {
   override name = 'ConfigError';
 }
 
-const FEATURE_PATTERN = /^(javascript|api|css)\.[A-Za-z0-9_.$-]+$/;
-const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies', 'next', 'guard', 'usage', 'css']);
+const FEATURE_PATTERN = /^(javascript|api|css|html)\.[A-Za-z0-9_.$-]+$/;
+const KEYS = new Set(['$schema', 'browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies', 'next', 'guard', 'usage', 'css', 'html']);
 const NEXT_KEYS = new Set(['summary', 'check', 'report', 'adapter', 'guard']);
 const GUARD_KEYS = new Set(['data', 'script']);
 const REPORT_KEYS = new Set(['json', 'text', 'markdown']);
@@ -59,6 +59,10 @@ export function validateConfig(value: unknown, source = 'configuration'): Config
   if (raw.css !== undefined) {
     if (raw.css !== 'report' && raw.css !== 'count' && raw.css !== 'off') throw new ConfigError(`${source}: "css" must be "report", "count" or "off"`);
     config.css = raw.css;
+  }
+  if (raw.html !== undefined) {
+    if (raw.html !== 'report' && raw.html !== 'count' && raw.html !== 'off') throw new ConfigError(`${source}: "html" must be "report", "count" or "off"`);
+    config.html = raw.html;
   }
   if (raw.next !== undefined) config.next = validateNext(raw.next, `${source}: "next"`);
   if (raw.guard !== undefined) config.guard = validateGuard(raw.guard, `${source}: "guard"`);

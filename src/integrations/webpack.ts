@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isMarkup } from '../analysis/html.js';
 import { BuildRun, consoleLog, finishRun, isEnabled, relativeOutput, resolveOptions, type IntegrationOptions, type Log, type ResolvedOptions } from './core.js';
 import { createDevChecker, debugLog, isDevModule } from './dev.js';
 
@@ -101,6 +102,11 @@ export class BrowserRequirementsPlugin {
         const assets = compilation.getAssets();
         const modules = modulesByFile(compilation);
         for (const asset of assets) {
+          // HTML pages (html-webpack-plugin) are analysed as written: they have no source map (spec 007).
+          if (isMarkup(asset.name)) {
+            run.addUnit({ file: relativeOutput(root, path.resolve(outDir, asset.name)), code: text(asset.source), map: null });
+            continue;
+          }
           if (!JS.test(asset.name)) continue;
           const absolute = path.resolve(outDir, asset.name);
           const code = text(asset.source);

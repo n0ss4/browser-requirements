@@ -225,3 +225,46 @@ describe('CSS entries (spec 006 research R2)', () => {
     expect(features.find((f) => f.id === 'css.selectors.has')?.support.safari).toBe('16');
   });
 });
+
+describe('HTML entries (spec 007 research R2)', () => {
+  const c = () => ({ __compat: { support: { safari: { version_added: '15.4' } } } });
+  const { features } = buildFeatures({
+    bcd: {
+      __meta: { version: '0.0.0-test' },
+      javascript: {},
+      api: {},
+      html: {
+        elements: {
+          dialog: { ...c(), open: c(), closedby: c() },
+          input: { ...c(), type_date: c(), popovertarget: c() },
+          script: { ...c(), type: { ...c(), module: c(), importmap: c() } },
+          img: { ...c(), aspect_ratio_computed_from_attributes: c(), loading: c() },
+        },
+        global_attributes: { popover: { ...c(), hint: c() }, inert: c(), data_attributes: c() },
+      },
+    },
+    webFeatures: { features: {} },
+  });
+  const names = Object.fromEntries(features.filter((f) => f.kind === 'html').map((f) => [f.id, f.name]));
+
+  it('generates elements, attributes and attribute values, named as written in HTML, and only those', () => {
+    expect(names).toEqual({
+      'html.elements.dialog': '<dialog>',
+      'html.elements.dialog.open': '<dialog open>',
+      'html.elements.dialog.closedby': '<dialog closedby>',
+      'html.elements.input': '<input>',
+      'html.elements.input.type_date': '<input type="date">',
+      'html.elements.input.popovertarget': '<input popovertarget>',
+      'html.elements.script': '<script>',
+      'html.elements.script.type': '<script type>',
+      'html.elements.script.type.module': '<script type="module">',
+      'html.elements.script.type.importmap': '<script type="importmap">',
+      'html.elements.img': '<img>',
+      'html.elements.img.loading': '<img loading>',
+      'html.global_attributes.popover': 'popover attribute',
+      'html.global_attributes.popover.hint': 'popover="hint"',
+      'html.global_attributes.inert': 'inert attribute',
+    });
+    expect(features.find((f) => f.id === 'html.elements.dialog')?.support.safari).toBe('15.4');
+  });
+});

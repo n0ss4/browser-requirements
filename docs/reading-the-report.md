@@ -119,6 +119,12 @@ the feature everywhere in the analysis. `--include-polyfilled` counts them anywa
 With `.css` files, a **Styles need …** line gives the browser versions that render the stylesheets as
 written, apart from the minimums above: unsupported styles are ignored, not fatal. See [Stylesheets](css.md).
 
+### Markup
+
+With `.html` files, a **Markup needs …** line gives the browser versions that support the pages'
+elements and attributes, when that is more than the code needs. Like styles, unsupported markup is ignored,
+not fatal. See [HTML pages](html.md).
+
 ### Coverage
 
 Under the Baseline line, the share of users the minimums leave in:
@@ -193,7 +199,7 @@ Abridged example:
 
 ```json
 {
-  "schemaVersion": "1.6.0",
+  "schemaVersion": "1.7.0",
   "tool": { "name": "browser-requirements", "version": "0.3.0" },
   "analyzed": { "kind": "source", "root": ".", "files": 3 },
   "datasets": { "browser-compat-data": "8.1.12", "web-features": "3.49.0", "core-js-compat": "3.51.0" },
@@ -253,6 +259,7 @@ Abridged example:
 | `unmapped[]` | Build files without a usable source map, with `reason` and `detail`. |
 | `options` | Choices that change the minimums (`includePolyfilled`, `inheritDevDependencies`). |
 | `styles` | Since 1.6.0, with [stylesheets](css.md) in `report` mode: `browsers`, the minimums of the CSS findings alone, rows as in `browsers`. `options.css` says whether CSS findings count (`count`) or not (`report`). |
+| `markup` | Since 1.7.0, with [HTML pages](html.md) in `report` mode: `browsers`, the minimums of the HTML findings alone. `options.html` says whether HTML findings count (`count`) or not (`report`). |
 | `coverage` | Since 1.5.0: `audience` (`kind`: `global`, `region` or `file`, and `name`), `data` (the usage data version, or `file`), `covered`, `notCovered` and `unknown` (percent, 2 decimals, summing to 100), `browsers` (`browser`, `notCovered`) and `recoveries` (`feature`, `share`, and the fix's `kind` and `confidence`). See [Coverage](#coverage). |
 | `remedies[]` | Since 1.4.0: one per feature that counts, sorted. `kind` (`polyfill`, `transpile`, `guard`), `confidence` (`certain`, `likely`), and per kind `polyfill` (`module`, `import`, `packages`, `installed`), `transpile` (`by`: `transpiler` or `bundler`, `note`) or `guard` (`reason`: `no-polyfill` or `not-lowerable`); `example` (a feature-detection test), `inProject`, `dependencies`, and `equivalent` (`before`, `after`, `condition`). See [Fixes](#fixes). |
 | `inherited` | Dependencies' manifests: `status` (`read`, `disabled`, `no-package-json`, `not-installed`), `packages` (each with its manifest path, `used`: `manifest` or `analysis`, its minimums, `limitedBy`, `missingBrowsers`, `datasets`, and `disagreements` when a bundled package's analysis differs from its manifest: `analysis-higher` or `analysis-lower`), `withoutManifest`, `invalid` (with the `reason`) and `missing`. |

@@ -18,6 +18,8 @@ plugin knows what the bundler put in each file:
   files; the CLI can't tell, and lists the file as `no-source-map`.
 - Without source maps, the plugin still recognises bundled polyfill packages (core-js…) and bundled
   dependencies from the bundler's module list. The CLI only learns them from maps.
+- The plugin analyses JavaScript chunks and [HTML pages](html.md) (Vite's `index.html`, html-webpack-plugin's
+  pages), not CSS assets: run `analyze <dist> --kind output` for [stylesheets](css.md).
 
 ## Setup
 

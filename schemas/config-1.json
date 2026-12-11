@@ -14,6 +14,7 @@
     "inheritDevDependencies": { "type": "boolean", "default": false, "description": "Also follow devDependencies of the analysed package when inheriting (1.2.0)" },
     "usage": { "type": "string", "minLength": 1, "default": "global", "description": "Audience for coverage: \"global\", a country code such as \"ES\", or a browserslist statistics file relative to this file (spec 005)" },
     "css": { "enum": ["report", "count", "off"], "default": "report", "description": "Stylesheets: report (their own minimums), count (like any feature) or off (spec 006)" },
+    "html": { "enum": ["report", "count", "off"], "default": "report", "description": "HTML documents: report (their own minimums), count (like any feature) or off (spec 007)" },
     "next": {
       "type": "object", "additionalProperties": false,
       "description": "Options of the Next.js adapter (browser-requirements/next), which Next.js loads by path (spec 002)",
@@ -41,7 +42,7 @@
       "items": {
         "type": "object", "required": ["feature", "reason"], "additionalProperties": false,
         "properties": {
-          "feature": { "type": "string", "pattern": "^(javascript|api|css)\\.[A-Za-z0-9_.$-]+$" },
+          "feature": { "type": "string", "pattern": "^(javascript|api|css|html)\\.[A-Za-z0-9_.$-]+$" },
           "files": { "type": "array", "items": { "type": "string" } },
           "reason": { "type": "string", "minLength": 1 }
         }

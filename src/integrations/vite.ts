@@ -70,7 +70,7 @@ export function browserRequirements(options: IntegrationOptions = {}): Plugin[] 
       config = resolved;
     },
     async generateBundle(output, bundle) {
-      await host.generateBundle(this as unknown as ContextLike, output, bundle as unknown as BundleLike);
+      await host.generateBundle(this as unknown as ContextLike, output, bundle as unknown as BundleLike, 'chunks');
     },
     buildApp: {
       order: 'post',
@@ -103,7 +103,20 @@ export function browserRequirements(options: IntegrationOptions = {}): Plugin[] 
       },
     },
   };
-  return options.dev === true ? [app, build, devPlugin(options)] : [app, build];
+  // Vite emits index.html in its own generateBundle: the pages are read after every other plugin (spec 007),
+  // and the run finishes there. The chunks were read before, as other plugins may move them (Astro).
+  const pages: Plugin = {
+    name: 'browser-requirements:pages',
+    apply: 'build',
+    sharedDuringBuild: true,
+    generateBundle: {
+      order: 'post',
+      async handler(output, bundle) {
+        await host.generateBundle(this as unknown as ContextLike, output, bundle as unknown as BundleLike, 'pages');
+      },
+    },
+  };
+  return options.dev === true ? [app, build, pages, devPlugin(options)] : [app, build, pages];
 }
 
 /**

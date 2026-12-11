@@ -68,6 +68,9 @@ export function remedyLines(remedy: Remedy, context: RemedyTextContext): string[
         ? `fix: older browsers ignore it. Give a fallback with ${code(`${remedy.example} { … }`)}${target}`
         : `fix: cannot be detected with @supports. Accept that older browsers ignore it${target}`,
     );
+  } else if (remedy.guard?.reason === 'html-ignored') {
+    const target = require ? `, or ${require.slice(0, -2)}` : '';
+    lines.push(`fix: older browsers ignore it; the page still loads, without what it adds. Accept that${target}`);
   } else if (remedy.guard?.reason === 'not-lowerable') {
     lines.push(`fix: cannot be lowered. Load that code with import() behind a check, ${require}${RUNTIME_GUARD}`);
   } else {

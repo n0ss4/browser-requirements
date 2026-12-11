@@ -15,6 +15,7 @@ function sortedRecord<T>(entries: [string, T][]): Record<string, T> {
 function guardFeature(id: FeatureId): GuardFeature {
   const feature = byId(id);
   if (id.startsWith('css.')) return { kind: 'css' };
+  if (id.startsWith('html.')) return { kind: 'html' };
   if (!feature) return { kind: id.startsWith('api.') ? 'api' : id.startsWith('javascript.builtins.') ? 'builtin' : 'syntax' };
   const kind = feature.kind === 'syntax' ? 'syntax' : feature.kind === 'web-api' ? 'api' : 'builtin';
   const probe = probeFor(feature);

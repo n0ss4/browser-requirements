@@ -48,3 +48,12 @@ export const EQUIVALENTS: Readonly<Record<FeatureId, { before: string; after: st
   'javascript.builtins.Array.toReversed': { before: 'arr.toReversed()', after: '[...arr].reverse()' },
   'javascript.builtins.Object.hasOwn': { before: 'Object.hasOwn(o, k)', after: 'Object.prototype.hasOwnProperty.call(o, k)' },
 };
+
+/**
+ * Polyfill packages for HTML features that apply themselves when imported (spec 007 research R5). Packages
+ * that need a call per element (dialog-polyfill) are not listed: an import alone would not fix anything.
+ */
+export const HTML_POLYFILLS: Readonly<Record<FeatureId, string>> = {
+  'html.global_attributes.popover': '@oddbird/popover-polyfill',
+  'html.global_attributes.inert': 'wicg-inert',
+};
