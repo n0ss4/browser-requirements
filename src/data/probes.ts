@@ -14,8 +14,8 @@ import type { Feature } from '../model/types.js';
 const IDENTIFIER = /^[A-Za-z$][A-Za-z0-9$]*$/;
 
 /** Built-in owners that are not reachable as globals (or not under that name). */
-const OWNER_ALIAS: Readonly<Record<string, string>> = { TypedArray: 'Uint8Array' };
-const NOT_GLOBAL = new Set([
+export const OWNER_ALIAS: Readonly<Record<string, string>> = { TypedArray: 'Uint8Array' };
+export const NOT_GLOBAL = new Set([
   'AsyncFunction',
   'AsyncGenerator',
   'AsyncGeneratorFunction',

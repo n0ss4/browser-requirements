@@ -114,6 +114,25 @@ A polyfill for this feature is in your code or bundle (core-js, an es-shims pack
 the feature everywhere in the analysis. `--include-polyfilled` counts them anyway. See
 [Analysing your build](build-output.md#polyfills).
 
+### Fixes
+
+When a feature makes a target fail, `check` says how to remove it. `analyze --details` lists the same for
+the features that set a minimum. There are three kinds:
+
+| Kind | When | What it says |
+| --- | --- | --- |
+| polyfill | core-js, or a reviewed polyfill package, covers it | The exact line to add, e.g. `import 'core-js/actual/array/to-sorted';` (the narrowest core-js entry), other packages that cover it, and whether core-js is already a dependency |
+| transpile | Syntax that transpilers can lower | In your code: make the transpiler's targets include the browser. In a dependency: it is probably excluded from transpilation, and the option of your build tool that includes it (`transpilePackages` in Next.js, the loader's `exclude` in webpack and Rspack, `build.target` in Vite) |
+| guard | Nothing can be added: a Web API without a polyfill, or syntax no transpiler can lower (top-level await, the RegExp `d` flag, `BigInt`) | A feature-detection test the analysis recognises (`if ('startViewTransition' in document) { … }`), the version the target would need, and the [runtime guard](runtime-guard.md) |
+
+Each fix has a confidence. **certain**: the tool's own data proves it covers the feature (core-js `es.*`
+modules; for guards, that nothing can be added). **likely**: it depends on what the tool can't see, such as
+your transpiler's configuration, or a web polyfill that covers common cases but not every input
+(`structuredClone`). For a few built-ins, an exactly equivalent older expression is shown too:
+`arr.toSorted(cmp)` → `[...arr].sort(cmp)`.
+
+Fixes are advice: the tool never changes your code, dependencies or build configuration.
+
 ### Origin
 
 Where a finding's code comes from:
@@ -143,7 +162,7 @@ Abridged example:
 
 ```json
 {
-  "schemaVersion": "1.3.0",
+  "schemaVersion": "1.4.0",
   "tool": { "name": "browser-requirements", "version": "0.3.0" },
   "analyzed": { "kind": "source", "root": ".", "files": 3 },
   "datasets": { "browser-compat-data": "8.1.12", "web-features": "3.49.0", "core-js-compat": "3.51.0" },
@@ -177,7 +196,15 @@ Abridged example:
   "polyfills": [],
   "unmapped": [],
   "options": { "includePolyfilled": false, "inheritDevDependencies": false },
-  "inherited": { "status": "read", "packages": [], "withoutManifest": ["react"], "invalid": [], "missing": [] }
+  "inherited": { "status": "read", "packages": [], "withoutManifest": ["react"], "invalid": [], "missing": [] },
+  "remedies": [
+    {
+      "feature": "javascript.builtins.Array.toSorted", "kind": "polyfill", "confidence": "certain",
+      "polyfill": { "module": "es.array.to-sorted", "import": "import 'core-js/actual/array/to-sorted';", "packages": [], "installed": false },
+      "example": "'toSorted' in Array.prototype", "inProject": true, "dependencies": [],
+      "equivalent": { "before": "arr.toSorted(cmp)", "after": "[...arr].sort(cmp)" }
+    }
+  ]
 }
 ```
 
@@ -194,6 +221,7 @@ Abridged example:
 | `polyfills[]` | One entry per polyfilled feature: `via` (`package` or `pattern`), `package`, and `location`. |
 | `unmapped[]` | Build files without a usable source map, with `reason` and `detail`. |
 | `options` | Choices that change the minimums (`includePolyfilled`, `inheritDevDependencies`). |
+| `remedies[]` | Since 1.4.0: one per feature that counts, sorted. `kind` (`polyfill`, `transpile`, `guard`), `confidence` (`certain`, `likely`), and per kind `polyfill` (`module`, `import`, `packages`, `installed`), `transpile` (`by`: `transpiler` or `bundler`, `note`) or `guard` (`reason`: `no-polyfill` or `not-lowerable`); `example` (a feature-detection test), `inProject`, `dependencies`, and `equivalent` (`before`, `after`, `condition`). See [Fixes](#fixes). |
 | `inherited` | Dependencies' manifests: `status` (`read`, `disabled`, `no-package-json`, `not-installed`), `packages` (each with its manifest path, `used`: `manifest` or `analysis`, its minimums, `limitedBy`, `missingBrowsers`, `datasets`, and `disagreements` when a bundled package's analysis differs from its manifest: `analysis-higher` or `analysis-lower`), `withoutManifest`, `invalid` (with the `reason`) and `missing`. |
 
 **Feature ids** are MDN browser-compat-data keys: `javascript.builtins.Array.toSorted`,

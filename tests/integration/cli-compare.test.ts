@@ -21,6 +21,26 @@ describe('CLI compare (US2-1..3, quickstart Scenario 4)', () => {
     for (const text of ['Safari', '15.4', '16', 'Array.prototype.toSorted', 'app.js']) expect(stdout).toContain(text);
   });
 
+  it('says how to fix each feature that raises a minimum (spec 004)', () => {
+    const { stdout } = run(['compare', base, head, '--format', 'markdown']);
+    expect(stdout).toContain('**How to fix**');
+    expect(stdout).toContain("- `Array.prototype.toSorted`: fix (certain): `import 'core-js/actual/array/to-sorted';` (install core-js); or rewrite: `arr.toSorted(cmp)` → `[...arr].sort(cmp)`");
+    const json = JSON.parse(run(['compare', base, head, '--format', 'json']).stdout);
+    const safari = json.browsers.find((b: { browser: string }) => b.browser === 'safari');
+    expect(safari.cause[0].remedy).toMatchObject({ kind: 'polyfill', confidence: 'certain' });
+  });
+
+  it('compares with a 1.3.0 base report, which has no remedies', () => {
+    const old = JSON.parse(fs.readFileSync(base, 'utf8'));
+    delete old.remedies;
+    old.schemaVersion = '1.3.0';
+    const oldBase = path.join(tmp, 'base-1.3.json');
+    fs.writeFileSync(oldBase, JSON.stringify(old));
+    const { code, stdout } = run(['compare', oldBase, head, '--format', 'markdown']);
+    expect(code).toBe(0);
+    expect(stdout).toContain('**How to fix**');
+  });
+
   it('prints nothing when comparing a report with itself', () => {
     for (const format of ['markdown', 'text']) {
       const { code, stdout } = run(['compare', base, base, '--format', format]);

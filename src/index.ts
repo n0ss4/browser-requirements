@@ -10,6 +10,7 @@ export { guardScript } from './output/guard-script.js';
 export { formatComparison } from './output/comparison.js';
 export { ConfigError, loadConfig } from './config/load.js';
 export { createGuardData, guardDiff, guardErrors } from './model/guard.js';
+export { remedyFor, remediesFor, type RemedyContext } from './model/remedies.js';
 export { GUARD_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, REPORT_SCHEMA_VERSION } from './model/types.js';
 export type {
   BrowserId,
@@ -21,6 +22,8 @@ export type {
   ExcludedOutput,
   FeatureId,
   Finding,
+  AfterFixes,
+  Remedy,
   GuardBrowser,
   GuardData,
   GuardFeature,

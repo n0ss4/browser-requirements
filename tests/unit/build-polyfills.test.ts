@@ -78,3 +78,35 @@ describe('polyfill table generation (research R19)', () => {
     expect(JSON.stringify(buildPolyfills({ coreJsModules: [...modules].reverse(), features: [...features].reverse() }))).toBe(JSON.stringify(table));
   });
 });
+
+describe('core-js entries to suggest (spec 004, research R1)', () => {
+  const entries: Record<string, string[]> = {
+    'core-js/actual': ['es.array.to-sorted', 'es.object.group-by'],
+    'core-js/actual/array': ['es.array.to-sorted', 'es.array.from', 'es.array.iterator'],
+    'core-js/actual/array/to-sorted': ['es.array.iterator', 'es.array.to-sorted'],
+    'core-js/actual/array/virtual/to-sorted': ['es.array.to-sorted'],
+    'core-js/actual/instance/to-sorted': ['es.array.to-sorted'],
+    'core-js/stable/array/to-sorted': ['es.array.to-sorted'],
+    'core-js/actual/object/group-by': ['es.object.group-by'],
+    'core-js/actual/object': ['es.object.group-by', 'es.object.has-own'],
+  };
+  const table = buildPolyfills({ coreJsModules: modules, features, coreJsEntries: entries });
+
+  it('picks the narrowest actual entry, skipping virtual and instance entries', () => {
+    expect(table.coreJsEntries['es.array.to-sorted']).toBe('core-js/actual/array/to-sorted');
+    expect(table.coreJsEntries['es.object.group-by']).toBe('core-js/actual/object/group-by');
+  });
+
+  it('falls back to the module path when no actual entry loads it', () => {
+    expect(table.coreJsEntries['es.weak-ref']).toBe('core-js/modules/es.weak-ref.js');
+  });
+
+  it('only has entries for modules of the table', () => {
+    expect(Object.keys(table.coreJsEntries).sort()).toEqual(Object.keys(table.coreJs).sort());
+  });
+
+  it('lists the reviewed packages per feature, the only ones ever suggested', () => {
+    expect(table.reviewed['api.structuredClone']).toEqual(['@ungap/structured-clone']);
+    expect(table.reviewed['javascript.builtins.Array.toSorted']).toBeUndefined();
+  });
+});

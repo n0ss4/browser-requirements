@@ -75,6 +75,13 @@ The best place for the check is the build, where the final code exists.
 
 ## 3. Close the loop with the transpiler
 
+> **Built in spec 004, for the next release.** See [Fixes](reading-the-report.md#fixes). Under each feature
+> that breaks a target, `check`, the plugins' gate and the PR comment say how to remove it: the narrowest
+> core-js import (from core-js's own entry table), whether the syntax can be transpiled and, for a
+> dependency, the build tool's option that includes it, or that nothing can be added and how to guard it;
+> with a confidence, and the minimum left after the certain polyfills. Only reviewed polyfill packages are
+> suggested, never names derived to recognise imports.
+
 Babel and SWC already lower *syntax* for the declared targets, and core-js can polyfill
 *built-ins*, but both trust the declared targets blindly. This tool can verify the result:
 
@@ -85,7 +92,7 @@ Babel and SWC already lower *syntax* for the declared targets, and core-js can p
 
 ## 4. Runtime guard: fail gracefully instead of blank pages
 
-> **Built in spec 003, for the next release.** See [Telling users their browser is too old](runtime-guard.md).
+> **Shipped in 0.4.0.** See [Telling users their browser is too old](runtime-guard.md).
 > Differences from the proposal below: the open questions are settled (both methods, user agent and
 > feature tests, and the result says which decided; the script ships no message of its own). The pre-app
 > script is generated with the data embedded (`guard --write --script`) instead of a fixed file, so it needs

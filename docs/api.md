@@ -138,7 +138,22 @@ if (!check.met) {
 }
 ```
 
-`check.unknown` lists target browsers without data, which are never counted as met.
+`check.unknown` lists target browsers without data, which are never counted as met. Each violation has
+`afterFixes` (`{ minimum, limitedBy, met }`): the minimum left if every certain polyfill were added.
+
+## `remedyFor(feature, context): Remedy` and `remediesFor(findings, coreJsInstalled): Remedy[]`
+
+How to remove a feature from the requirements: the polyfill to import, whether it can be transpiled, or how
+to guard it ([Fixes](reading-the-report.md#fixes)). Reports carry them in `report.remedies`; these functions
+compute them for other findings. Pure.
+
+```ts
+import { remedyFor } from 'browser-requirements';
+
+const remedy = remedyFor('javascript.builtins.Array.toSorted', { findings: [], installed: false });
+// { kind: 'polyfill', confidence: 'certain', polyfill: { module: 'es.array.to-sorted',
+//   import: "import 'core-js/actual/array/to-sorted';", packages: [], installed: false }, … }
+```
 
 ## `loadConfig(path): Config` and `ConfigError`
 
@@ -208,9 +223,9 @@ import type {
   Report, Finding, BrowserMinimum, Comparison, TargetSet, TargetCheck, Config,
   Origin, Polyfill, UnmappedFile, Manifest, Inherited, InheritedPackage, BrowserId, FeatureId, Support, Version,
   OutputUnit, BuildInfo, BuildTool, ExcludedOutput, AnalyzeOptions, AnalyzeOutputOptions,
-  GuardData, GuardBrowser, GuardFeature, GuardPaths,
+  GuardData, GuardBrowser, GuardFeature, GuardPaths, Remedy, AfterFixes,
 } from 'browser-requirements';
-import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.3.0', '1.0.0', '1.0.0'
+import { REPORT_SCHEMA_VERSION, MANIFEST_SCHEMA_VERSION, GUARD_SCHEMA_VERSION } from 'browser-requirements'; // '1.4.0', '1.0.0', '1.0.0'
 ```
 
 The JSON schemas are exported too, for validating reports in other tools:

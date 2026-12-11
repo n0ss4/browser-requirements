@@ -111,9 +111,42 @@
         },
         "missing": { "type": "array", "items": { "$ref": "#/$defs/packageName" } }
       }
+    },
+    "remedies": {
+      "description": "1.4.0: how to remove each counting feature from the requirements, sorted by feature (spec 004)",
+      "type": "array", "items": { "$ref": "#/$defs/remedy" }
     }
   },
   "$defs": {
+    "remedy": {
+      "type": "object", "required": ["feature", "kind", "confidence", "inProject", "dependencies"], "additionalProperties": false,
+      "properties": {
+        "feature": { "$ref": "#/$defs/featureId" },
+        "kind": { "enum": ["polyfill", "transpile", "guard"] },
+        "confidence": { "enum": ["certain", "likely"] },
+        "polyfill": {
+          "type": "object", "required": ["import", "packages", "installed"], "additionalProperties": false,
+          "properties": { "module": { "type": "string" }, "import": { "type": "string" }, "packages": { "type": "array", "items": { "$ref": "#/$defs/packageName" } }, "installed": { "type": "boolean" } }
+        },
+        "transpile": {
+          "type": "object", "required": ["by"], "additionalProperties": false,
+          "properties": { "by": { "enum": ["transpiler", "bundler"] }, "note": { "type": "string" } }
+        },
+        "guard": { "type": "object", "required": ["reason"], "additionalProperties": false, "properties": { "reason": { "enum": ["no-polyfill", "not-lowerable"] } } },
+        "example": { "type": "string" },
+        "inProject": { "type": "boolean" },
+        "dependencies": { "type": "array", "items": { "$ref": "#/$defs/packageName" } },
+        "equivalent": {
+          "type": "object", "required": ["before", "after"], "additionalProperties": false,
+          "properties": { "before": { "type": "string" }, "after": { "type": "string" }, "condition": { "type": "string" } }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "polyfill" } } }, "then": { "required": ["polyfill"] } },
+        { "if": { "properties": { "kind": { "const": "transpile" } } }, "then": { "required": ["transpile"] } },
+        { "if": { "properties": { "kind": { "const": "guard" } } }, "then": { "required": ["guard"] } }
+      ]
+    },
     "featureId": { "type": "string", "pattern": "^(javascript|api)\\.[A-Za-z0-9_.$-]+$" },
     "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
     "support": {

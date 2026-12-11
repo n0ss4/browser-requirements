@@ -132,14 +132,31 @@ output is `{ "report": …, "targetCheck": … }`.
 $ browser-requirements check src --targets "safari >= 15.4, firefox >= 115"
 ...
 Targets: safari >= 15.4, firefox >= 115 (from --targets)
-✗ Safari 15.4: needs 16
+✗ Safari 15.4: needs 18
+    Document.startViewTransition (Safari 18)
+      src/app.ts:15:10  return document.startViewTransition(update);
+      fix: no polyfill. Guard it with if ('startViewTransition' in document) { … }, require Safari 18, or tell old browsers with the runtime guard
     Array.prototype.toSorted (Safari 16)
       src/cart/sort.ts:5:10  return copy.toSorted((a, b) => a.price - b.price);
+      fix (certain): import 'core-js/actual/array/to-sorted'; (install core-js)
+      or rewrite: arr.toSorted(cmp) → [...arr].sort(cmp)
+    After these polyfills: Safari 18 (Document.startViewTransition)
 1 target not met
 ```
 
-When a dependency's manifest breaks a target, the package is named:
-`list-utils 2.0.0 (manifest): Array.prototype.toSorted`.
+Under each blocking feature, `fix` says how to remove it ([fixes](reading-the-report.md#fixes)): the exact
+polyfill import, whether the transpiler can lower the syntax (and, for a dependency, the option of your build
+tool that includes it in transpilation), or that nothing can be added and how to guard it. `certain` means
+the tool's data proves the fix covers the feature; `likely` that it depends on things the tool can't see.
+`After these polyfills` is the minimum left with every certain polyfill added. The tool only suggests: it
+never changes your code, dependencies or build.
+
+When a dependency's manifest breaks a target, the package is named, with what you can do:
+`list-utils 2.0.0 (manifest): Array.prototype.toSorted` and `fix: update or replace list-utils, or require Safari 16`.
+
+With `--format json`, each `targetCheck.violations[]` entry has `afterFixes`: `{ minimum, limitedBy, met }`.
+With `--format summary`, each exceeded target ends with what the certain polyfills would do
+(`— 2 certain polyfills would pass`).
 
 ## `manifest`
 

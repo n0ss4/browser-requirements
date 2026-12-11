@@ -2,8 +2,9 @@ import browserslist from 'browserslist';
 import { DATA_BROWSERS, fromBrowserslistName } from '../data/browsers.js';
 import { byId } from '../data/features.js';
 import { countsIn } from './minimums.js';
-import type { PackageRef, Report, TargetCheck, TargetSet } from './types.js';
-import { compareSupport, compareVersions, parseVersion } from './version.js';
+import { remediesFor } from './remedies.js';
+import type { AfterFixes, BrowserId, FeatureId, PackageRef, Report, Support, TargetCheck, TargetSet, Version } from './types.js';
+import { compareSupport, compareVersions, maxSupport, parseVersion } from './version.js';
 
 /** Lower bound of a browserslist version (`"26.6-26.7"` → `"26.6"`), or null when not numeric (`"all"`, `"TP"`). */
 function lowerBound(raw: string): string | null {
@@ -78,6 +79,7 @@ export function checkTargets(report: Report, targets: string | TargetSet): Targe
   const features = [...new Set(counting.map((f) => f.feature))].sort();
   const violations: TargetCheck['violations'] = [];
   const unknown: string[] = [];
+  const fixable = certainPolyfills(report);
 
   for (const { browser, version } of set.browsers) {
     const row = rows.get(browser);
@@ -100,7 +102,35 @@ export function checkTargets(report: Report, targets: string | TargetSet): Targe
       features: blocking,
       findings: counting.filter((f) => blocking.includes(f.feature)),
       ...(packages.length > 0 ? { packages } : {}),
+      afterFixes: afterFixes(report, browser, version, fixable),
     });
   }
   return { met: violations.length === 0, violations, unknown };
+}
+
+/** Features whose remedy is a certain polyfill (spec 004, research R7); older reports get them computed. */
+function certainPolyfills(report: Report): Set<FeatureId> {
+  const remedies = report.remedies ?? remediesFor(report.findings.filter(countsIn(report)), false);
+  return new Set(remedies.filter((r) => r.kind === 'polyfill' && r.confidence === 'certain').map((r) => r.feature));
+}
+
+/**
+ * The browser's minimum if every certain polyfill were added: the remaining counting features and the
+ * inherited manifests (their code is not ours to polyfill). Unknown support anywhere stays unknown.
+ */
+function afterFixes(report: Report, browser: BrowserId, target: Version, fixable: ReadonlySet<FeatureId>): AfterFixes {
+  const contributions: { feature: FeatureId; support: Support }[] = [];
+  for (const id of new Set(report.findings.filter(countsIn(report)).map((f) => f.feature))) {
+    if (!fixable.has(id)) contributions.push({ feature: id, support: byId(id)?.support[browser] ?? 'unknown' });
+  }
+  if (report.inherited?.status === 'read') {
+    for (const p of report.inherited.packages) {
+      const minimum = p.used === 'manifest' && Object.hasOwn(p.browsers, browser) ? p.browsers[browser] : null;
+      if (minimum != null) for (const feature of p.limitedBy[browser] ?? []) contributions.push({ feature, support: minimum });
+    }
+  }
+  const minimum = maxSupport(contributions.map((c) => c.support));
+  const limitedBy = minimum === null ? [] : [...new Set(contributions.filter((c) => compareSupport(c.support, minimum) === 0).map((c) => c.feature))].sort();
+  const met = minimum === null || (minimum !== 'not-supported' && minimum !== 'unknown' && compareVersions(minimum, target) <= 0);
+  return { minimum, limitedBy, met };
 }

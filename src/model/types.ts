@@ -144,6 +144,8 @@ export interface Report {
   polyfills: Polyfill[];
   /** Sorted by file; always empty in source mode. */
   unmapped: UnmappedFile[];
+  /** One per distinct counting feature, sorted by feature (1.4.0, spec 004). */
+  remedies?: Remedy[];
   /** Choices that change the minimums. */
   options: ReportOptions;
   /** Compatibility manifests inherited from dependencies (M4, FR-015). */
@@ -237,7 +239,8 @@ export interface Comparison {
     base: Support | null;
     head: Support | null;
     direction: Direction;
-    cause: { feature: FeatureId; findings: Finding[] }[];
+    /** `remedy` (1.4.0): for raised rows, from the head report's remedies (spec 004). */
+    cause: { feature: FeatureId; findings: Finding[]; remedy?: Remedy }[];
     /** Inherited manifests that newly set (raised) or no longer set (lowered) the minimum (1.2.0). */
     inheritedCause?: InheritedCause[];
   }[];
@@ -271,6 +274,8 @@ export interface TargetCheck {
     findings: Finding[];
     /** Inherited manifests that break the target (M4). */
     packages?: PackageRef[];
+    /** The minimum left after every certain polyfill (spec 004, research R7). */
+    afterFixes?: AfterFixes;
   }[];
   /** Target browsers without BCD data; never counted as met. */
   unknown: string[];
@@ -317,7 +322,42 @@ export interface NextOptions {
   guard?: 'write' | 'check' | false;
 }
 
-export const REPORT_SCHEMA_VERSION = '1.3.0';
+export const REPORT_SCHEMA_VERSION = '1.4.0';
+
+/** How to remove a feature from the requirements (spec 004, data-model.md). */
+export interface Remedy {
+  feature: FeatureId;
+  kind: 'polyfill' | 'transpile' | 'guard';
+  /** certain: the tool's own data proves the remedy covers the feature (FR-002). */
+  confidence: 'certain' | 'likely';
+  polyfill?: {
+    /** core-js module, e.g. `es.array.to-sorted`; absent when only a reviewed package covers it. */
+    module?: string;
+    /** e.g. `import 'core-js/actual/array/to-sorted';` */
+    import: string;
+    /** Reviewed polyfill packages that also cover it, sorted. */
+    packages: string[];
+    /** core-js is a dependency of the analysed project. */
+    installed: boolean;
+  };
+  transpile?: { by: 'transpiler' | 'bundler'; note?: string };
+  guard?: { reason: 'no-polyfill' | 'not-lowerable' };
+  /** A feature-detection test the analysis recognises as a guard (research R6). */
+  example?: string;
+  /** Some counting finding is in the project's own code. */
+  inProject: boolean;
+  /** Packages with counting findings, sorted. */
+  dependencies: string[];
+  /** An exactly equivalent older expression (research R5). */
+  equivalent?: { before: string; after: string; condition?: string };
+}
+
+export interface AfterFixes {
+  minimum: Support | null;
+  /** Sorted. */
+  limitedBy: FeatureId[];
+  met: boolean;
+}
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
 export const GUARD_SCHEMA_VERSION = '1.0.0';
 

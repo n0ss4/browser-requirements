@@ -30,6 +30,12 @@ function causes(features: readonly string[], report: Report): Row['cause'] {
   return features.map((feature) => ({ feature, findings: report.findings.filter((f) => f.feature === feature && counting(f)) }));
 }
 
+/** Raised causes carry the head report's remedy, when it has remedies (1.4.0, spec 004). */
+function withRemedies(cause: Row['cause'], head: Report): Row['cause'] {
+  const remedies = new Map((head.remedies ?? []).map((r) => [r.feature, r]));
+  return cause.map((c) => (remedies.has(c.feature) ? { ...c, remedy: remedies.get(c.feature)! } : c));
+}
+
 /** Features no longer limiting: when head polyfills them, the head findings name the polyfill (FR-013). */
 function loweredCauses(features: readonly string[], base: Report, head: Report): Row['cause'] {
   return features.map((feature) => {
@@ -107,7 +113,7 @@ export function compare(base: Report, head: Report): Comparison {
     if (diff < 0) {
       const limiting = h?.limitedBy ?? [];
       const fresh = limiting.filter((id) => !baseCounting.has(id));
-      return withInherited({ browser, base: from, head: to, direction: 'raised', cause: causes(fresh.length > 0 ? fresh : limiting, head) });
+      return withInherited({ browser, base: from, head: to, direction: 'raised', cause: withRemedies(causes(fresh.length > 0 ? fresh : limiting, head), head) });
     }
     if (diff > 0) {
       const limiting = b?.limitedBy ?? [];

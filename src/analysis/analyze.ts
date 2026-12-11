@@ -3,7 +3,8 @@ import path from 'node:path';
 import { DEFAULT_BROWSERS } from '../data/browsers.js';
 import { byId, datasets } from '../data/features.js';
 import { computeBaseline } from '../model/baseline.js';
-import { computeMinimums, type CountOptions, type Inheritance } from '../model/minimums.js';
+import { computeMinimums, countsIn, type CountOptions, type Inheritance } from '../model/minimums.js';
+import { remediesFor } from '../model/remedies.js';
 import { compareSupport } from '../model/version.js';
 import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
 import { applyConfigSuppressions, applyInlineSuppressions, parseInlineSuppressions } from '../config/suppressions.js';
@@ -94,6 +95,8 @@ interface Settings {
   inheritDevDependencies: boolean;
   inheritance: DependencyGraph;
   consumer?: string;
+  /** core-js is a dependency of the analysed package (spec 004, research R8). */
+  coreJsInstalled: boolean;
   /** `ignore` from the configuration and the options, as patterns over root-relative paths. */
   ignore: RegExp[];
 }
@@ -105,7 +108,19 @@ function resolveSettings(options: Omit<AnalyzeOptions, 'paths' | 'kind'>, root: 
   const inheritDevDependencies = options.inheritDevDependencies ?? config.inheritDevDependencies ?? false;
   const { inheritance, consumer } = readInheritance(options.inherit ?? config.inherit ?? true, root, paths, browsers, inheritDevDependencies);
   const ignore = [...(config.ignore ?? []), ...(options.ignore ?? [])].map(globToRegExp);
-  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, ...(consumer ? { consumer } : {}) };
+  const coreJsInstalled = hasCoreJs(consumer ?? findConsumerPackage(root, paths));
+  return { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, ignore, coreJsInstalled, ...(consumer ? { consumer } : {}) };
+}
+
+/** core-js in the package's dependencies or devDependencies (research R8). */
+function hasCoreJs(packageJson: string | undefined): boolean {
+  if (!packageJson) return false;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(packageJson, 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+    return Boolean(pkg.dependencies?.['core-js'] ?? pkg.devDependencies?.['core-js']);
+  } catch {
+    return false;
+  }
 }
 
 /** A file waiting to be analysed. `map` undefined → looked up on disk (output only). */
@@ -206,7 +221,7 @@ function mapOf(unit: PendingUnit, code: string, root: string): MapResult {
 
 function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: string, fileCount: number, settings: Settings, build?: BuildInfo): Report {
   const { findings, skipped, unmapped, polyfillCandidates, bundledPackages } = analysed;
-  const { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, consumer } = settings;
+  const { config, configDir, browsers, includePolyfilled, inheritDevDependencies, inheritance, consumer, coreJsInstalled } = settings;
   findings.sort(compareFindings);
   const polyfills = mergePolyfills(polyfillCandidates);
   markPolyfilled(findings, polyfills);
@@ -230,6 +245,7 @@ function assembleReport(analysed: Analysed, kind: 'source' | 'output', root: str
     unmapped,
     options: { includePolyfilled, inheritDevDependencies },
     inherited: inheritance.inherited,
+    remedies: remediesFor(findings.filter(countsIn({ options: { includePolyfilled } })), coreJsInstalled),
   };
 }
 
