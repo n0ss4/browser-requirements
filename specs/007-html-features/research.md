@@ -42,6 +42,8 @@
 ## R6 Build output and plugins
 
 - HTML has no source map: in output analysis a page is analysed as written, origin `project`.
-- Vite emits `index.html` during its own `generateBundle`; the plugin's `generateBundle` now runs with
-  `order: 'post'`, so it sees the bundle as written. Webpack/Rspack: HTML assets of html-webpack-plugin are
+- Vite emits `index.html` during its own `generateBundle`. The chunks are still read in the plugin's
+  normal-order `generateBundle`; a second plugin (`browser-requirements:pages`, `order: 'post'`) reads the
+  pages and finishes the run. Reading everything in `post` fails: Astro moves the client chunks out of the
+  bundle before that. Webpack/Rspack: HTML assets of html-webpack-plugin are
   in `processAssets` at the analyse stage.

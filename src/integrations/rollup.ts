@@ -73,7 +73,12 @@ export class RollupHost {
     return ids.length > 0 && ids.every((id) => id.startsWith('\0')) ? { version: 3, sources: [], names: [], mappings: '' } : null;
   }
 
-  async generateBundle(ctx: ContextLike, output: OutputLike, bundle: BundleLike): Promise<void> {
+  /**
+   * Collects the bundle's JavaScript chunks and HTML pages, then finishes when the host says so. `chunks` and
+   * `pages` split it for hosts whose pages exist only after other plugins ran (Vite's index.html), while
+   * their chunks may be gone by then (Astro moves client chunks out of the bundle).
+   */
+  async generateBundle(ctx: ContextLike, output: OutputLike, bundle: BundleLike, part: 'all' | 'chunks' | 'pages' = 'all'): Promise<void> {
     if (!this.enabled) return;
     const root = this.hooks.root();
     const options = this.optionsFor(root);
@@ -85,17 +90,18 @@ export class RollupHost {
     for (const [fileName, item] of Object.entries(bundle)) {
       // HTML pages the build emits (Vite's index.html) are analysed as written: they have no source map (spec 007).
       if (item.type === 'asset' && isMarkup(fileName) && browserFacing) {
+        if (part === 'chunks') continue;
         const code = typeof item.source === 'string' ? item.source : item.source ? Buffer.from(item.source).toString('utf8') : '';
         this.run.addUnit({ file: relativeOutput(root, path.resolve(root, outDir, fileName)), code, map: null });
         continue;
       }
-      if (item.type !== 'chunk' || !JS.test(fileName)) continue;
+      if (item.type !== 'chunk' || !JS.test(fileName) || part === 'pages') continue;
       const absolute = path.resolve(root, outDir, fileName);
       const file = relativeOutput(root, absolute);
       if (!browserFacing) this.run.exclude(file, 'server-output');
       else this.run.addUnit({ file, code: item.code, map: this.mapOf(item, absolute), mapDir: path.dirname(absolute), modules: chunkModules(item) });
     }
-    if (this.hooks.finishAfterOutput(ctx)) await this.finish(ctx);
+    if (part !== 'chunks' && this.hooks.finishAfterOutput(ctx)) await this.finish(ctx);
   }
 
   /** Analyses what was collected; surfaces a gate failure through the host (research R8). */

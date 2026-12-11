@@ -31,7 +31,7 @@
 ## Phase 6: US4 What ships (P3)
 
 - [X] T014 [US4] Output analysis without source map for pages in src/analysis/analyze.ts
-- [X] T015 [US4] HTML assets in src/integrations/rollup.ts, src/integrations/vite.ts (generateBundle post), src/integrations/webpack.ts
+- [X] T015 [US4] HTML assets in src/integrations/rollup.ts, src/integrations/vite.ts (pages read in a post-order plugin), src/integrations/webpack.ts
 
 ## Phase 7: Polish
 
