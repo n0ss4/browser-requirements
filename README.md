@@ -3,9 +3,9 @@
 **Find out which browsers your web app actually works in, and which line of code decides it.**
 
 Video games list *minimum system requirements*. Web apps have them too, but almost nobody knows theirs.
-`browser-requirements` reads your JavaScript or TypeScript (source or build output) and tells you the
-**oldest version of each browser** that can run it, together with **the feature and the line** that set
-that limit.
+`browser-requirements` reads your JavaScript or TypeScript (source or build output), and your CSS and
+HTML, and tells you the **oldest version of each browser** that can run it, together with **the feature
+and the line** that set that limit.
 
 ```text
 $ npx browser-requirements analyze src
@@ -32,6 +32,12 @@ code need?** Then it keeps that answer up to date on every pull request.
 
 - **Minimum version per browser, with the reason.** For Chrome, Edge, Firefox, Safari, Safari on iOS,
   Samsung Internet, Opera, and Chrome and Firefox for Android.
+- **How to fix it**: for each feature that exceeds your targets, the polyfill to import, whether your
+  transpiler can lower it, or how to guard it.
+- **Who you leave out**: the share of users (global, a country, or your own analytics) your minimums
+  cover, and the features whose removal recovers the most of them.
+- **CSS and HTML too**: `:has()`, nesting, container queries, `<dialog>`, `popover`, with their own
+  minimums, because unsupported styles and markup degrade instead of breaking (or count them like code).
 - **Pull request comments** when a change raises or lowers a minimum, through a GitHub Action.
 - **A CI gate**: fail the build when the code needs more than the browsers you support.
 - **Build tool integrations**: plugins for Vite, Rollup, Rolldown, webpack, Rspack and esbuild, and an
@@ -91,6 +97,8 @@ webpack, Rspack, Rollup, Rolldown, esbuild, Next.js and other frameworks:
 | [Configuration](docs/configuration.md) | Config file, targets, ignoring findings |
 | [Publishing and inheriting requirements](docs/manifests.md) | The compatibility manifest, for libraries and apps ([specification](docs/manifest-spec.md)) |
 | [Telling users their browser is too old](docs/runtime-guard.md) | The runtime guard: your own message instead of a blank page |
+| [Stylesheets](docs/css.md) | What your CSS needs, reported apart or counted |
+| [HTML pages](docs/html.md) | What your pages need, with their inline scripts and styles |
 | [CLI reference](docs/cli.md) | All commands, options and exit codes |
 | [Library API](docs/api.md) | Using it from JavaScript or TypeScript |
 | [Recipes](docs/recipes.md) | Short answers to common tasks |
@@ -109,8 +117,9 @@ They work well together: use this tool to choose your targets, and a linter to e
 
 ## Status
 
-Version 0.4. JavaScript and TypeScript (including JSX/TSX), source and build output, compatibility
-manifests published by libraries and inherited by apps, and build tool integrations (new in 0.4). CSS and HTML features are not analysed yet. See
+Analysed: JavaScript and TypeScript (including JSX/TSX), CSS and HTML, in source and build output. Also
+compatibility manifests published by libraries and inherited by apps, build tool integrations, the runtime
+guard, fix suggestions and audience coverage. See
 [docs/VISION.md](docs/VISION.md) for what comes next.
 
 ## Contributing

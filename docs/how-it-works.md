@@ -11,7 +11,8 @@ files ──► parse ──► detect features ──► look up support ──
                                                               counting finding)
 ```
 
-1. **Find files.** JavaScript and TypeScript files under the paths you give, minus ignored ones.
+1. **Find files.** JavaScript and TypeScript files under the paths you give, plus `.css` and `.html`
+   files ([Stylesheets](css.md), [HTML pages](html.md)), minus ignored ones.
    `node_modules` is skipped when analysing source.
 2. **Parse** each file with [oxc](https://oxc.rs), a fast JavaScript/TypeScript parser. Files that don't
    parse are listed as skipped; the rest of the analysis goes on.
@@ -27,7 +28,8 @@ The analysis never runs your code, never downloads anything, and gives the same 
 
 ## What it detects
 
-About 2,700 features, in three groups:
+About 2,700 JavaScript features, in three groups, plus about 3,700 CSS and 740 HTML features
+([Stylesheets](css.md), [HTML pages](html.md)):
 
 | Group | Examples |
 | --- | --- |
@@ -110,7 +112,8 @@ data; if a minimum changes after an upgrade, the [comparison](cli.md#compare) no
 
 Things the tool doesn't see, or can't be sure about:
 
-- **CSS and HTML** aren't analysed yet. A `:has()` selector or a `<dialog>` element won't show up.
+- **CSS preprocessors and templates** aren't analysed: Sass, Less, CSS in JavaScript, and framework or
+  server templates (JSX markup, Vue, Svelte, Jinja). Analyse the CSS and HTML they build instead.
 - **Dynamic access** isn't followed: `window[name]()`, `obj[method]()`, `eval`, `new Function`.
 - **Types across functions** aren't inferred. `items.toSorted()` is probable unless `items` is known
   locally, even if TypeScript knows it's an array.
