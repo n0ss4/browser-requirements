@@ -37,6 +37,8 @@ code need?** Then it keeps that answer up to date on every pull request.
 - **Build tool integrations**: plugins for Vite, Rollup, Rolldown, webpack, Rspack and esbuild, and an
   adapter for Next.js, so every production build ends with your minimums (and fails when they exceed your
   targets). Works with Nuxt, SvelteKit, Astro and React Router too, and warns during development.
+- **A polite failure for old browsers**: a tiny check (in the app, or before it loads) lets you show your
+  own "please update your browser" message instead of a blank page, from the same minimums.
 - **Analysis of what ships**: build output with source maps, findings blamed on the right npm package,
   and polyfills recognized so they don't count.
 - **Requirements that travel with packages**: libraries publish their minimums in `package.json`
@@ -88,6 +90,7 @@ webpack, Rspack, Rollup, Rolldown, esbuild, Next.js and other frameworks:
 | [CI and pull requests](docs/ci.md) | GitHub Action, target gates, other CI systems |
 | [Configuration](docs/configuration.md) | Config file, targets, ignoring findings |
 | [Publishing and inheriting requirements](docs/manifests.md) | The compatibility manifest, for libraries and apps ([specification](docs/manifest-spec.md)) |
+| [Telling users their browser is too old](docs/runtime-guard.md) | The runtime guard: your own message instead of a blank page |
 | [CLI reference](docs/cli.md) | All commands, options and exit codes |
 | [Library API](docs/api.md) | Using it from JavaScript or TypeScript |
 | [Recipes](docs/recipes.md) | Short answers to common tasks |

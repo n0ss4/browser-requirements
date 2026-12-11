@@ -21,6 +21,11 @@ describe('install patterns (research R19, Clarification Q1)', () => {
     expect(installed(code)).toEqual([AT]);
   });
 
+  it('takes null as absence only with loose equality', () => {
+    expect(installed('if (Array.prototype.at == null) Array.prototype.at = f;')).toEqual([AT]);
+    expect(installed('if (Array.prototype.at === null) Array.prototype.at = f;')).toEqual([]);
+  });
+
   it('recognizes static members and globals', () => {
     expect(installed('Object.groupBy ||= f;')).toEqual(['javascript.builtins.Object.groupBy']);
     expect(installed('if (!globalThis.structuredClone) globalThis.structuredClone = f;')).toEqual(['api.structuredClone']);

@@ -34,6 +34,24 @@ describe('config contract', () => {
     }
   });
 
+  it('guard holds the runtime guard file paths in both the schema and the loader (spec 003)', () => {
+    const guard = { data: 'src/browser-requirements.json', script: 'public/browser-guard.js' };
+    expect(validate({ guard })).toBe(true);
+    expect(validateConfig({ guard })).toEqual({ guard });
+    expect(validate({ guard: {} })).toBe(true);
+    for (const bad of [{ out: 'x' }, { data: '' }, { script: 3 }, 'data.json']) {
+      expect(validate({ guard: bad })).toBe(false);
+      expect(() => validateConfig({ guard: bad })).toThrow(ConfigError);
+    }
+  });
+
+  it('next.guard writes or checks the guard files from Next.js builds', () => {
+    expect(validate({ next: { guard: 'check' } })).toBe(true);
+    expect(validateConfig({ next: { guard: 'write' } })).toEqual({ next: { guard: 'write' } });
+    expect(validate({ next: { guard: 'yes' } })).toBe(false);
+    expect(() => validateConfig({ next: { guard: 'yes' } })).toThrow(ConfigError);
+  });
+
   it('next is an object of Next.js adapter options in both the schema and the loader (spec 002)', () => {
     const next = { summary: 'line', check: 'safari >= 16', report: { json: 'br.json' }, adapter: '@acme/next-adapter' };
     expect(validate({ next })).toBe(true);

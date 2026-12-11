@@ -43,8 +43,9 @@ function targetOf(expr: AstNode | null | undefined, ctx: WalkContext): Target | 
   return name ? featureOn(node.object, name, ctx) : null;
 }
 
-const isUndefinedOrNull = (node: AstNode) =>
-  (node.type === 'Identifier' && node.name === 'undefined') || (node.type === 'Literal' && node.value === null && !node.regex);
+/** `undefined`, or `null` only with loose `==`: a missing property is `undefined`, never `null`. */
+const isUndefinedOrNull = (node: AstNode, loose: boolean) =>
+  (node.type === 'Identifier' && node.name === 'undefined') || (loose && node.type === 'Literal' && node.value === null && !node.regex);
 
 /** Key of the feature a test checks for *absence*: `!X.m`, `!('m' in X)`, `typeof X.m !== 'function'`, `X.m == null`. */
 function missingCheck(test: AstNode, ctx: WalkContext): string | null {
@@ -66,8 +67,9 @@ function missingCheck(test: AstNode, ctx: WalkContext): string | null {
     return null;
   }
   if (positive) {
-    if (isUndefinedOrNull(node.right)) return targetOf(node.left, ctx)?.key ?? null;
-    if (isUndefinedOrNull(node.left)) return targetOf(node.right, ctx)?.key ?? null;
+    const loose = node.operator === '==';
+    if (isUndefinedOrNull(node.right, loose)) return targetOf(node.left, ctx)?.key ?? null;
+    if (isUndefinedOrNull(node.left, loose)) return targetOf(node.right, ctx)?.key ?? null;
   }
   return null;
 }

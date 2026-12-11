@@ -22,7 +22,16 @@
           "type": "object", "additionalProperties": false,
           "properties": { "json": { "type": "string", "minLength": 1 }, "text": { "type": "string", "minLength": 1 }, "markdown": { "type": "string", "minLength": 1 } }
         },
-        "adapter": { "type": "string", "description": "Another Next.js adapter to call after this one (a project can set only one adapterPath)" }
+        "adapter": { "type": "string", "description": "Another Next.js adapter to call after this one (a project can set only one adapterPath)" },
+        "guard": { "enum": ["write", "check", false], "description": "Write or check the runtime guard's files after the build (spec 003)" }
+      }
+    },
+    "guard": {
+      "type": "object", "additionalProperties": false,
+      "description": "Files of the runtime guard (browser-requirements guard), relative to this file (spec 003)",
+      "properties": {
+        "data": { "type": "string", "minLength": 1, "description": "The data file. Default: browser-requirements.json" },
+        "script": { "type": "string", "minLength": 1, "description": "The pre-app script, e.g. public/browser-guard.js; without it no script is written or checked" }
       }
     },
     "suppressions": {

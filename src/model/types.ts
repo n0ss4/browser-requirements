@@ -294,6 +294,16 @@ export interface Config {
   inheritDevDependencies?: boolean;
   /** Options of the Next.js adapter, which Next.js loads by path (spec 002). */
   next?: NextOptions;
+  /** Where the runtime guard's files are, relative to the configuration file (spec 003). */
+  guard?: GuardPaths;
+}
+
+/** `guard` in the configuration file (spec 003, contracts/cli.md). */
+export interface GuardPaths {
+  /** The data file. Default `browser-requirements.json`. */
+  data?: string;
+  /** The pre-app script; without it no script is written or checked. */
+  script?: string;
 }
 
 /** `next` in the configuration file (spec 002, research R6). */
@@ -303,7 +313,36 @@ export interface NextOptions {
   report?: { json?: string; text?: string; markdown?: string };
   /** Another Next.js adapter (module specifier) to call after this one. */
   adapter?: string;
+  /** Write or check the runtime guard's files after the build (spec 003). */
+  guard?: 'write' | 'check' | false;
 }
 
 export const REPORT_SCHEMA_VERSION = '1.3.0';
 export const MANIFEST_SCHEMA_VERSION = '1.0.0';
+export const GUARD_SCHEMA_VERSION = '1.0.0';
+
+/** One browser of the guard data file (spec 003, data-model.md). Equal to the report's row. */
+export interface GuardBrowser {
+  /** null = any version. */
+  minimum: Support | null;
+  /** Sorted. */
+  limitedBy: FeatureId[];
+}
+
+/** A limiting feature of the guard data file (research R4). */
+export interface GuardFeature {
+  kind: 'syntax' | 'builtin' | 'api';
+  /** Non-empty property path from the global object; absent when the feature cannot be tested safely. */
+  probe?: string[];
+}
+
+/** The guard data file, `browser-requirements.json` (spec 003, schemas/guard-1.json). */
+export interface GuardData {
+  schemaVersion: string;
+  generator: { name: string; version: string };
+  analyzed: 'source' | 'output';
+  datasets: Datasets;
+  browsers: Record<BrowserId, GuardBrowser>;
+  /** Exactly the union of every browser's `limitedBy`. */
+  features: Record<FeatureId, GuardFeature>;
+}

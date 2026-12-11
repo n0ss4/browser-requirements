@@ -5,9 +5,11 @@ import { findConsumerPackage } from '../analysis/dependencies.js';
 import { globToRegExp } from '../analysis/files.js';
 import type { OutputUnit } from '../analysis/units.js';
 import { ConfigError, findConfig, loadConfig, validateConfig } from '../config/load.js';
+import { createGuardData } from '../model/guard.js';
 import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
 import type { BuildInfo, BuildTool, Config, ExcludedOutput, Report, TargetSet } from '../model/types.js';
+import { checkGuardFiles, guardFiles, writeGuardFiles } from '../output/guard-files.js';
 import { formatReport } from '../output/index.js';
 import { reportToMarkdown } from '../output/markdown.js';
 import { targetWarnings } from '../output/summary.js';
@@ -25,7 +27,7 @@ export interface ReportFiles {
  * Options of every build integration (spec 002, data-model IntegrationOptions): the configuration file's
  * fields, which override the file field by field, plus integration options.
  */
-export interface IntegrationOptions extends Config {
+export interface IntegrationOptions extends Omit<Config, 'guard'> {
   /** Path to a configuration file; `false` = don't look one up. Default: looked up in the project root. */
   config?: string | false;
   /** What is printed after a production build. Default `'full'`. */
@@ -35,6 +37,11 @@ export interface IntegrationOptions extends Config {
   check?: boolean | string;
   /** Write or check the package's compatibility manifest after the build (library builds). Default false. */
   manifest?: 'write' | 'check' | false;
+  /**
+   * Write or check the runtime guard's data file after the build (spec 003). Default false. Paths come
+   * from `guard` in the configuration file.
+   */
+  guard?: 'write' | 'check' | false;
   /** Development warnings. Default false. */
   dev?: boolean;
   /** Globs over output paths (root-relative); only matching outputs are analysed. */
@@ -56,13 +63,14 @@ export interface ResolvedOptions {
   report: ReportFiles;
   check: boolean | string;
   manifest: 'write' | 'check' | false;
+  guard: 'write' | 'check' | false;
   dev: boolean;
   include: string[];
   exclude: string[];
 }
 
 const CONFIG_KEYS = ['browsers', 'targets', 'ignore', 'includePolyfilled', 'suppressions', 'inherit', 'inheritDevDependencies'] as const;
-const INTEGRATION_KEYS = new Set(['config', 'summary', 'report', 'check', 'manifest', 'dev', 'include', 'exclude', 'enabled', 'root']);
+const INTEGRATION_KEYS = new Set(['config', 'summary', 'report', 'check', 'manifest', 'guard', 'dev', 'include', 'exclude', 'enabled', 'root']);
 const REPORT_KEYS = new Set(['json', 'text', 'markdown']);
 const SOURCE = 'browser-requirements integration options';
 
@@ -86,11 +94,12 @@ export function resolveOptions(options: IntegrationOptions = {}, root: string): 
     else if (!INTEGRATION_KEYS.has(key)) fail(`unknown key "${key}"`);
   }
 
-  const { config: integration, summary, report, check, manifest, dev, include, exclude, enabled } = options;
+  const { config: integration, summary, report, check, manifest, guard, dev, include, exclude, enabled } = options;
   if (integration !== undefined && integration !== false && typeof integration !== 'string') fail('"config" must be a file path or false');
   if (summary !== undefined && summary !== false && summary !== 'full' && summary !== 'line') fail('"summary" must be "full", "line" or false');
   if (check !== undefined && typeof check !== 'boolean' && typeof check !== 'string') fail('"check" must be true, false or a browserslist query');
   if (manifest !== undefined && manifest !== false && manifest !== 'write' && manifest !== 'check') fail('"manifest" must be "write", "check" or false');
+  if (guard !== undefined && guard !== false && guard !== 'write' && guard !== 'check') fail('"guard" must be "write", "check" or false');
   if (dev !== undefined && typeof dev !== 'boolean') fail('"dev" must be true or false');
   if (enabled !== undefined && typeof enabled !== 'boolean') fail('"enabled" must be true or false');
   if (options.root !== undefined && typeof options.root !== 'string') fail('"root" must be a directory path');
@@ -114,6 +123,7 @@ export function resolveOptions(options: IntegrationOptions = {}, root: string): 
     report: { ...report },
     check: check ?? false,
     manifest: manifest ?? false,
+    guard: guard ?? false,
     dev: dev ?? false,
     include: include ?? [],
     exclude: exclude ?? [],
@@ -191,7 +201,7 @@ const analysisOptions = (run: BuildRun, extra: { inherit?: boolean; browsers?: s
 
 /**
  * Analyses a run once, after its last browser-facing output, and reports it (spec 002, research R7, R8,
- * R11): summary, report files, manifest. Never throws: failures become a warning, or `error` when the
+ * R11): summary, report files, manifest, runtime guard data. Never throws: failures become a warning, or `error` when the
  * gate is on, so a check that did not run is never reported as passed (FR-013).
  */
 export async function finishRun(run: BuildRun, log: Log = consoleLog): Promise<RunOutcome> {
@@ -206,11 +216,12 @@ export async function finishRun(run: BuildRun, log: Log = consoleLog): Promise<R
     // The one-line summary already says `⚠ N files without a source map`.
     if (options.summary === 'full' && report.unmapped.length > 0 && run.tool !== 'next') log.info(unmappedHint(report.unmapped.length));
     writeReportFiles(report, run);
-    const error = gate.message ?? (await handleManifest(run, log));
+    const error = gate.message ?? (await handleManifest(run, log)) ?? (await handleGuard(run, browsers ? undefined : report, log));
     return { report, warnings: gate.warnings, ...(error ? { error } : {}) };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    if (options.check !== false) return { error: `${PREFIX} could not be checked: ${message}`, warnings: [] };
+    // A gate or a check of committed files that did not run must never pass (FR-013).
+    if (options.check !== false || options.manifest === 'check' || options.guard === 'check') return { error: `${PREFIX} could not be checked: ${message}`, warnings: [] };
     const warning = `${PREFIX}: analysis failed: ${message}`;
     log.warn(warning);
     return { warnings: [warning] };
@@ -315,4 +326,21 @@ async function handleManifest(run: BuildRun, log: Log): Promise<string | undefin
   }
   if (diff.length === 0) return undefined;
   return `browserRequirements in ${shown} is out of date:\n${diff.map((line) => `  ${line}`).join('\n')}`;
+}
+
+/**
+ * `guard: 'write' | 'check'` (spec 003 FR-004): same result as `guard --write` / `--check --kind output`
+ * on the output. `report` is reused when it was made with the CLI's browsers (no target override).
+ */
+async function handleGuard(run: BuildRun, report: Report | undefined, log: Log): Promise<string | undefined> {
+  const mode = run.options.guard;
+  if (mode === false) return undefined;
+  const data = createGuardData(report ?? (await analyzeOutput(analysisOptions(run))));
+  const files = guardFiles(run.root, run.options.config, run.options.configDir);
+  if (mode === 'write') {
+    for (const message of writeGuardFiles(data, files, run.root)) log.info(`${PREFIX}: ${message}`);
+    return undefined;
+  }
+  const result = checkGuardFiles(data, files, run.root);
+  return result.current ? undefined : result.messages.join('\n');
 }

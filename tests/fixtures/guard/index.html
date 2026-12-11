@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <script src="/browser-guard.js"></script>
+  </head>
+  <body>
+    <div data-browser-unsupported hidden>
+      This app needs Safari <span data-browser-needs="safari"></span> or newer
+      (you need version <span data-browser-needs></span> of your browser).
+    </div>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

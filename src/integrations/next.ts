@@ -71,8 +71,8 @@ const adapter: NextAdapterLike = {
   async onBuildComplete(ctx) {
     if (isEnabled()) {
       const root = ctx.projectDir;
-      const { summary, check, report } = nextOptions(root);
-      const options = resolveOptions({ summary: summary ?? 'line', ...(check !== undefined ? { check } : {}), ...(report ? { report } : {}) }, root);
+      const { summary, check, report, guard } = nextOptions(root);
+      const options = resolveOptions({ summary: summary ?? 'line', ...(check !== undefined ? { check } : {}), ...(report ? { report } : {}), ...(guard !== undefined ? { guard } : {}) }, root);
       const run = new BuildRun('next', root, options);
       const staticDir = path.join(ctx.distDir, 'static') + path.sep;
       const polyfills = nomodulePolyfills(ctx.distDir);

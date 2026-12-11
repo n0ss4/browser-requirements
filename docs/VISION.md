@@ -85,13 +85,21 @@ Babel and SWC already lower *syntax* for the declared targets, and core-js can p
 
 ## 4. Runtime guard: fail gracefully instead of blank pages
 
+> **Built in spec 003, for the next release.** See [Telling users their browser is too old](runtime-guard.md).
+> Differences from the proposal below: the open questions are settled (both methods, user agent and
+> feature tests, and the result says which decided; the script ships no message of its own). The pre-app
+> script is generated with the data embedded (`guard --write --script`) instead of a fixed file, so it needs
+> no second request and `guard --check` catches it going stale; the data embedded in it is trimmed to what
+> the check reads. Features are only tested when a test can't wrongly fail in a browser that supports them.
+> Internet Explorer, which the data doesn't cover, is unsupported when the app needs Chromium Edge.
+
 Static analysis prevents most problems; the rest should fail politely: "Your browser is too old for this
 app, please update", with the team's own message and design, instead of a broken page. The tool already
 knows the minimums and the features that set them, so it can provide the check. It never puts anything
 into the app or the build (the integration policy, FR-002a in spec 002): the team decides where the check
 runs and what it shows.
 
-Proposed design (2026-12-07, not started):
+Proposed design (2026-12-07):
 
 - **Code and data apart.** A typed, dependency-free library entry, `browser-requirements/browser`, with
   `checkBrowser(requirements)` → `{ supported, missing, needs }`, written to run in old browsers. Only the

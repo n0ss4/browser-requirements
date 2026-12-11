@@ -7,10 +7,12 @@ import { findConsumerPackage } from '../analysis/dependencies.js';
 import { PathNotFoundError } from '../analysis/files.js';
 import { ConfigError, findConfig, loadConfig } from '../config/load.js';
 import { compare, reportErrors } from '../model/compare.js';
+import { createGuardData } from '../model/guard.js';
 import { createManifest, manifestDiff, ManifestError, readManifest } from '../model/manifest.js';
 import { checkTargets, resolveTargets, targetBrowsers } from '../model/targets.js';
 import type { Report } from '../model/types.js';
 import { formatComparison } from '../output/comparison.js';
+import { checkGuardFiles, guardFiles, guardJson, writeGuardFiles } from '../output/guard-files.js';
 import { formatReport } from '../output/index.js';
 import { targetWarnings } from '../output/summary.js';
 import { writeManifest } from '../output/package-json.js';
@@ -223,6 +225,65 @@ program
     }
     process.stderr.write(`browserRequirements in ${shown} is out of date:\n${diff.map((line) => `  ${line}`).join('\n')}\n`);
     process.exitCode = EXIT.stale;
+  });
+
+interface GuardFlags {
+  browsers?: string[];
+  kind?: 'source' | 'output';
+  config?: string;
+  ignore?: string[];
+  includePolyfilled?: boolean;
+  inheritDevDependencies?: boolean;
+  write?: boolean;
+  check?: boolean;
+  data?: string;
+  script?: string;
+}
+
+program
+  .command('guard')
+  .description("Write or check the runtime guard's data file (browser-requirements.json) and pre-app script")
+  .argument('[paths...]', 'files or directories to analyse', ['.'])
+  .option('--write', 'write the data file')
+  .option('--check', 'exit 1 when the data file is missing or out of date')
+  .option('--data <file>', 'data file (default: config guard.data, then browser-requirements.json)')
+  .option('--script <file>', 'also write or check the pre-app script, e.g. public/browser-guard.js (default: config guard.script)')
+  .option('--browsers <ids>', 'comma-separated BCD browser ids', list)
+  .addOption(new Option('--kind <kind>', 'what is being analysed (default: source)').choices(['source', 'output']))
+  .option('--config <file>', 'configuration file (default: browser-requirements.config.json, if present)')
+  .option('--ignore <glob>', 'extra ignore glob (repeatable)', collect)
+  .option('--include-polyfilled', 'count features covered by a recognized polyfill toward the minimums')
+  .option('--no-inherit', 'do not merge compatibility manifests published by dependencies')
+  .option('--inherit-dev-dependencies', 'also follow devDependencies when inheriting manifests')
+  .action(async (paths: string[], opts: GuardFlags, command: Command) => {
+    if (opts.write && opts.check) throw new UsageError('--write and --check cannot be used together');
+    if (opts.browsers?.length === 0) throw new UsageError('--browsers needs at least one browser id');
+    const root = process.cwd();
+    const configFile = opts.config ? path.resolve(opts.config) : findConfig(root, paths);
+    const config = configFile ? loadConfig(configFile) : {};
+    // Unlike a manifest, the guard is about everything the app ships: dependencies included (research R3).
+    const report = await analyze({
+      paths,
+      root,
+      browsers: opts.browsers,
+      kind: opts.kind ?? 'source',
+      ignore: opts.ignore,
+      config: opts.config,
+      includePolyfilled: opts.includePolyfilled,
+      inherit: inheritFlag(command),
+      inheritDevDependencies: opts.inheritDevDependencies,
+    });
+    const data = createGuardData(report);
+    const files = guardFiles(root, config, configFile ? path.dirname(configFile) : undefined, { data: opts.data, script: opts.script });
+    if (opts.write) {
+      for (const message of writeGuardFiles(data, files, root)) process.stderr.write(`${message}\n`);
+    } else if (opts.check) {
+      const result = checkGuardFiles(data, files, root);
+      for (const message of result.messages) process.stderr.write(`${message}\n`);
+      if (!result.current) process.exitCode = EXIT.stale;
+    } else {
+      process.stdout.write(guardJson(data));
+    }
   });
 
 try {

@@ -18,13 +18,16 @@ New here? Start with **[Getting started](getting-started.md)**.
    how to ignore files or findings.
 7. [Publishing and inheriting requirements](manifests.md): libraries publish their minimums in
    `package.json`, apps inherit them.
+8. [Telling users their browser is too old](runtime-guard.md): show your own message instead of a blank
+   page, inside the app or before it loads.
 
 ## Reference
 
-- [CLI reference](cli.md): `analyze`, `compare`, `check`, `manifest`, every option, exit codes, environment variables.
+- [CLI reference](cli.md): `analyze`, `compare`, `check`, `manifest`, `guard`, every option, exit codes, environment variables.
 - [Library API](api.md): `analyze()`, `analyzeOutput()`, `compare()`, `checkTargets()` and friends, with examples.
 - JSON schemas: [report](../schemas/report-1.json), [comparison](../schemas/comparison-1.json),
-  [configuration](../schemas/config-1.json), [manifest](../schemas/manifest-1.json).
+  [configuration](../schemas/config-1.json), [manifest](../schemas/manifest-1.json),
+  [runtime guard data](../schemas/guard-1.json).
 - [Manifest specification](manifest-spec.md): the `browserRequirements` format, for any tool to produce
   or read.
 
