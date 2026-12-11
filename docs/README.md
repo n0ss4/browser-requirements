@@ -22,6 +22,8 @@ New here? Start with **[Getting started](getting-started.md)**.
    page, inside the app or before it loads.
 9. [Stylesheets](css.md): what your CSS needs (`:has()`, nesting, container queries), reported apart
    because unsupported styles degrade instead of breaking.
+10. [HTML pages](html.md): what your pages need (`<dialog>`, `popover`, `inert`), with their inline
+    scripts and styles.
 
 ## Reference
 

@@ -93,7 +93,8 @@
       "properties": {
         "includePolyfilled": { "type": "boolean" },
         "inheritDevDependencies": { "type": "boolean", "description": "1.2.0: devDependencies were followed when inheriting manifests" },
-        "css": { "enum": ["report", "count"], "description": "1.6.0: CSS findings count toward the minimums (count) or only toward styles (report) (spec 006)" }
+        "css": { "enum": ["report", "count"], "description": "1.6.0: CSS findings count toward the minimums (count) or only toward styles (report) (spec 006)" },
+        "html": { "enum": ["report", "count"], "description": "1.7.0: HTML findings count toward the minimums (count) or only toward markup (report) (spec 007)" }
       }
     },
     "inherited": {
@@ -120,6 +121,11 @@
     "coverage": { "description": "1.5.0: the share of an audience the minimums cover (spec 005)", "$ref": "#/$defs/coverage" },
     "styles": {
       "description": "1.6.0: minimums of the CSS findings alone, when they don't count toward browsers (spec 006)",
+      "type": "object", "required": ["browsers"], "additionalProperties": false,
+      "properties": { "browsers": { "type": "array", "items": { "$ref": "#/$defs/browserMinimum" } } }
+    },
+    "markup": {
+      "description": "1.7.0: minimums of the HTML findings alone, when they don't count toward browsers (spec 007)",
       "type": "object", "required": ["browsers"], "additionalProperties": false,
       "properties": { "browsers": { "type": "array", "items": { "$ref": "#/$defs/browserMinimum" } } }
     }
@@ -170,7 +176,7 @@
           "type": "object", "required": ["by"], "additionalProperties": false,
           "properties": { "by": { "enum": ["transpiler", "bundler"] }, "note": { "type": "string" } }
         },
-        "guard": { "type": "object", "required": ["reason"], "additionalProperties": false, "properties": { "reason": { "enum": ["no-polyfill", "not-lowerable", "css-fallback", "css-undetectable"] } } },
+        "guard": { "type": "object", "required": ["reason"], "additionalProperties": false, "properties": { "reason": { "enum": ["no-polyfill", "not-lowerable", "css-fallback", "css-undetectable", "html-ignored"] } } },
         "example": { "type": "string" },
         "inProject": { "type": "boolean" },
         "dependencies": { "type": "array", "items": { "$ref": "#/$defs/packageName" } },
@@ -185,7 +191,7 @@
         { "if": { "properties": { "kind": { "const": "guard" } } }, "then": { "required": ["guard"] } }
       ]
     },
-    "featureId": { "type": "string", "pattern": "^(javascript|api|css)\\.[A-Za-z0-9_.$-]+$" },
+    "featureId": { "type": "string", "pattern": "^(javascript|api|css|html)\\.[A-Za-z0-9_.$-]+$" },
     "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$" },
     "support": {
       "oneOf": [ { "$ref": "#/$defs/version" }, { "enum": ["not-supported", "unknown"] } ]

@@ -75,7 +75,7 @@ The best place for the check is the build, where the final code exists.
 
 ## 3. Close the loop with the transpiler
 
-> **Built in spec 004, for the next release.** See [Fixes](reading-the-report.md#fixes). Under each feature
+> **Shipped in 0.5.0.** See [Fixes](reading-the-report.md#fixes). Under each feature
 > that breaks a target, `check`, the plugins' gate and the PR comment say how to remove it: the narrowest
 > core-js import (from core-js's own entry table), whether the syntax can be transpiled and, for a
 > dependency, the build tool's option that includes it, or that nothing can be added and how to guard it;
@@ -129,7 +129,7 @@ with their real users.
 
 ## 5. Decisions with real users, not global averages
 
-> **Built in spec 005, for the next release.** See [Coverage](reading-the-report.md#coverage): the share of
+> **Shipped in 0.5.0.** See [Coverage](reading-the-report.md#coverage): the share of
 > an audience (global, a country, or the team's own browserslist statistics file) the minimums cover, what
 > each browser leaves out, and the features whose removal recovers the most users, with their fix. The
 > trend over time is not built: it needs historical usage data the tool doesn't have offline.
@@ -158,9 +158,10 @@ Trend lines over the project's history show when and why the requirements moved.
 
 ## 7. Beyond JavaScript
 
-> **CSS built in spec 006, for the next release.** See [Stylesheets](css.md): CSS features with their own
+> **CSS shipped in 0.5.0.** See [Stylesheets](css.md): CSS features with their own
 > minimums by default, because unsupported styles degrade instead of breaking; `css: "count"` counts them.
-> HTML (`<dialog>`, `popover`) is not built yet.
+> HTML is built for the next release: see [HTML pages](html.md). Elements and attributes have their own minimums
+> too (`html: "count"` counts them); inline scripts and styles are analysed as JavaScript and CSS.
 
 The same model (feature → per-browser minimum → limiting feature → location) applies to CSS
 (`:has()`, container queries, nesting) and HTML (`<dialog>`, `popover`). MDN browser-compat-data and

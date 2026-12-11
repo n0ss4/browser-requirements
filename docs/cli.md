@@ -34,6 +34,7 @@ browser-requirements analyze [paths...] [options]
 | `--no-inherit` | inherit on | Don't merge the [compatibility manifests](manifests.md) of your dependencies |
 | `--inherit-dev-dependencies` | off | Also follow `devDependencies` when inheriting manifests |
 | `--css <report\|count\|off>` | config `css`, then `report` | [Stylesheets](css.md): own minimums, counted like any feature, or not analysed |
+| `--html <report\|count\|off>` | config `html`, then `report` | [HTML pages](html.md): own minimums, counted like any feature, or not analysed |
 | `--usage <audience>` | config `usage`, then `global` | Who [coverage](reading-the-report.md#coverage) is computed for: `global`, a country code (`ES`), or a [browserslist statistics file](reading-the-report.md#coverage) |
 | `--details` | off | Text only: next limiting features, polyfills, inherited packages and every finding |
 
