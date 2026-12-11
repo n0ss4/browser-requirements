@@ -158,10 +158,10 @@ Trend lines over the project's history show when and why the requirements moved.
 
 ## 7. Beyond JavaScript
 
-> **CSS shipped in 0.5.0.** See [Stylesheets](css.md): CSS features with their own
-> minimums by default, because unsupported styles degrade instead of breaking; `css: "count"` counts them.
-> HTML is built for the next release: see [HTML pages](html.md). Elements and attributes have their own minimums
-> too (`html: "count"` counts them); inline scripts and styles are analysed as JavaScript and CSS.
+> **CSS shipped in 0.5.0, HTML in 0.6.0.** See [Stylesheets](css.md) and [HTML pages](html.md): CSS
+> features, and HTML elements and attributes, with their own minimums by default, because unsupported styles
+> and markup degrade instead of breaking; `css: "count"` and `html: "count"` count them. Inline scripts and
+> styles of a page are analysed as JavaScript and CSS.
 
 The same model (feature → per-browser minimum → limiting feature → location) applies to CSS
 (`:has()`, container queries, nesting) and HTML (`<dialog>`, `popover`). MDN browser-compat-data and
