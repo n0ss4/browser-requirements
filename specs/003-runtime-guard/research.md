@@ -21,7 +21,8 @@ ES5 JavaScript with a separate `.d.ts` — loses type checking of the core.
 ## R2. How the pre-app script gets its data (FR-010)
 
 **Decision**: `guard --write --script <file>` writes one self-contained ES5 file: the template from R1
-with the data file's contents embedded. The team writes it into their static folder (for example
+with the data embedded — only what the check reads (`schemaVersion`, each browser's `minimum`, each
+feature's `probe`), to keep the script small; `generator`, `datasets` and `limitedBy` stay in the JSON. The team writes it into their static folder (for example
 `public/browser-guard.js`) and commits it; `guard --check` verifies it together with the JSON. Upgrading
 the package changes the template, so `--check` asks for a rewrite then too.
 
@@ -101,6 +102,11 @@ Android, Firefox / Firefox for Android, Safari (`Version/` on macOS), Safari on 
 - A version known to be frozen by UA reduction (iOS `OS 18_6`) that is below the minimum → inconclusive,
   not unsupported: a frozen number is a floor, not the real version.
 - A browser not in the data file (not configured) → supported by identification (spec edge case).
+- Internet Explorer (`MSIE x` or `Trident/` with `rv:x`) is recognized as `ie`, which the data never lists
+  (BCD data is not kept for it). It is unsupported when Edge's minimum is `not-supported` or 79+ (the app
+  needs Chromium Edge, so certainly more than IE11); otherwise identification is inconclusive and
+  feature detection decides. Added during implementation: a blanket "unsupported when any minimum exists"
+  would have blocked IE11 from apps that only use ES5 (almost every app has *some* minimum, e.g. Chrome 5).
 
 **Why**: no dependency (FR-007), small enough for SC-004, and honest about what it cannot tell
 (constitution IV). The verdict names the method that decided (`decidedBy`).
@@ -149,6 +155,7 @@ added reports the same minimums as without it.
   unknown) with expected verdicts;
 - DOM behaviour runs under Vitest's `happy-dom` environment (happy-dom added as a devDependency), with
   probes stubbed by passing a fake global object;
-- gzip size of the template plus a typical data file is asserted ≤ 2 KB (SC-004).
+- gzip size of the template is asserted ≤ 2 KB and the embedded fixture data < 0.5 KB (SC-004). The code
+  alone is about 1.95 KB; the data grows with the number of limiting features, so it is measured apart.
 
 **Rejected**: Playwright with old browser builds — heavy, and still not the ES5-era engines that matter.

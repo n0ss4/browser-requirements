@@ -43,8 +43,8 @@ pnpm vitest run tests/unit/guard-script.test.ts
 
 Covers: acorn parses the script at `ecmaVersion: 5`; under happy-dom with an old UA the marked element
 loses `hidden`, `<html>` gets `browser-unsupported`, `[data-browser-needs="safari"]` reads `16`; with a
-current UA nothing but the class changes (DOM snapshot); no marked elements → class only; gzip size
-≤ 2 KB (SC-004).
+current UA nothing but the class changes (DOM snapshot); no marked elements → class only; the script's code
+≤ 2 KB gzipped and the embedded data < 0.5 KB (SC-004).
 
 ## 4. Integrations and minimums (FR-004, SC-005)
 

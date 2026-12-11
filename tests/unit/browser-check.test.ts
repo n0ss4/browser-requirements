@@ -65,7 +65,11 @@ describe('identify (research R5)', () => {
   it('returns null for browsers it does not recognize', () => {
     expect(identify('curl/8.4.0')).toBeNull();
     expect(identify('')).toBeNull();
-    expect(identify(UA.ie11)).toBeNull();
+  });
+
+  it('recognizes Internet Explorer, which the data never lists', () => {
+    expect(identify(UA.ie11)).toEqual({ id: 'ie', version: '11.0', frozen: false });
+    expect(identify('Mozilla/4.0 (compatible; MSIE 8.0; Windows NT 6.1; Trident/4.0)')).toEqual({ id: 'ie', version: '8.0', frozen: false });
   });
 
   it('prefers userAgentData brands when present', () => {
@@ -173,6 +177,14 @@ describe('checkBrowser (research R6)', () => {
 
   it('a browser the data does not list is supported by identification', () => {
     expect(checkBrowser(DATA, { userAgent: UA.webview, global: MODERN })).toMatchObject({ supported: true, browser: { id: 'webview_android' }, needs: null, decidedBy: ['identification', 'features'] });
+  });
+
+  it('Internet Explorer is unsupported when the app needs Chromium Edge, inconclusive otherwise', () => {
+    const needsChromiumEdge = { ...DATA, browsers: { ...DATA.browsers, edge: { minimum: '110', limitedBy: [TO_SORTED] } } };
+    expect(checkBrowser(needsChromiumEdge, { userAgent: UA.ie11, global: MODERN })).toMatchObject({ supported: false, browser: { id: 'ie' }, needs: 'not-supported', decidedBy: ['identification'] });
+    const legacyEdge = { ...DATA, browsers: { ...DATA.browsers, edge: { minimum: '18', limitedBy: [TO_SORTED] } } };
+    expect(checkBrowser(legacyEdge, { userAgent: UA.ie11, global: MODERN })).toMatchObject({ supported: true, needs: null, decidedBy: ['features'] });
+    expect(checkBrowser(legacyEdge, { userAgent: UA.ie11, global: OLD })).toMatchObject({ supported: false, decidedBy: ['features'] });
   });
 
   it('calls onUnsupported once, only when unsupported, and swallows its errors', () => {

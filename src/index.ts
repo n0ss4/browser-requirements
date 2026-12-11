@@ -6,6 +6,7 @@ export { createManifest, manifestDiff, manifestErrors, ManifestError, readManife
 export { writeManifest } from './output/package-json.js';
 export { checkTargets, resolveTargets } from './model/targets.js';
 export { formatReport } from './output/index.js';
+export { guardScript } from './output/guard-script.js';
 export { formatComparison } from './output/comparison.js';
 export { ConfigError, loadConfig } from './config/load.js';
 export { createGuardData, guardDiff, guardErrors } from './model/guard.js';

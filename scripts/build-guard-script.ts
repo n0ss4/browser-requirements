@@ -12,24 +12,22 @@ const ENTRY = path.join(ROOT, 'src', 'browser', 'script.ts');
 const OUT = path.join(ROOT, 'dist', 'browser', 'guard-script.template.js');
 const DATA_PLACEHOLDER = '__BROWSER_REQUIREMENTS_DATA__';
 
-// The pre-app script arrives with user story 3; until then the library entry builds alone.
-if (fs.existsSync(ENTRY)) {
-  try {
-    await build({
-      entryPoints: [ENTRY],
-      outfile: OUT,
-      bundle: true,
-      format: 'iife',
-      target: 'es5',
-      minify: true,
-      legalComments: 'none',
-      logLevel: 'error',
-    });
-  } catch {
-    process.exit(1);
-  }
-  if (!fs.readFileSync(OUT, 'utf8').includes(DATA_PLACEHOLDER)) {
-    console.error(`build-guard-script: ${DATA_PLACEHOLDER} is missing from ${path.relative(ROOT, OUT)}`);
-    process.exit(1);
-  }
+try {
+  await build({
+    entryPoints: [ENTRY],
+    outfile: OUT,
+    bundle: true,
+    format: 'iife',
+    target: 'es5',
+    minify: true,
+    legalComments: 'none',
+    logLevel: 'error',
+  });
+} catch {
+  process.exit(1);
+}
+const text = fs.readFileSync(OUT, 'utf8');
+if (text.split(DATA_PLACEHOLDER).length !== 2) {
+  console.error(`build-guard-script: ${path.relative(ROOT, OUT)} must contain ${DATA_PLACEHOLDER} exactly once`);
+  process.exit(1);
 }

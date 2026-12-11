@@ -243,8 +243,9 @@ callback receives the result once; run it in a supported environment and confirm
   minimums for the same input (100% agreement).
 - **SC-003**: In a browser below the minimums that cannot parse the app's bundle, the user sees the
   team's message instead of a blank page in 100% of the tested cases.
-- **SC-004**: The pre-app script runs without errors in every browser of the oldest tested set, and adds
-  no more than 2 KB (compressed) to the page.
+- **SC-004**: The pre-app script runs without errors in every browser of the oldest tested set. Its code
+  adds no more than 2 KB (compressed) to the page; the embedded data, which grows with the number of
+  limiting features, adds under 0.5 KB for a typical app.
 - **SC-005**: Adding the in-app check to a fixture app leaves its reported minimums unchanged.
 - **SC-006**: A data file out of date with the code is detected by CI in 100% of the tested cases, with
   the browser and feature that changed.

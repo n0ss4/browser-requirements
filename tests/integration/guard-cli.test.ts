@@ -84,6 +84,37 @@ describe('CLI guard (spec 003 US2, contracts/cli.md)', () => {
     expect(run(['guard', 'src', '--check', '--config', 'conf/br.json'], dir).code).toBe(0);
   });
 
+  it('--script writes the pre-app script and --check verifies it with the data', () => {
+    const dir = copy();
+    const script = path.join(dir, 'public', 'browser-guard.js');
+    expect(run(['guard', 'src', '--check', '--script', 'public/browser-guard.js'], dir).stderr).toMatch(/public\/browser-guard\.js is missing \(run guard --write\)/);
+
+    const written = run(['guard', 'src', '--write', '--script', 'public/browser-guard.js'], dir);
+    expect(written.code).toBe(0);
+    expect(written.stderr).toMatch(/wrote public\/browser-guard\.js/);
+    expect(read(script)).toContain('"javascript.builtins.Array.toSorted"');
+    expect(run(['guard', 'src', '--check', '--script', 'public/browser-guard.js'], dir).code).toBe(0);
+    // Without --script, the script is neither written nor checked.
+    expect(run(['guard', 'src', '--check'], dir).code).toBe(0);
+
+    fs.writeFileSync(script, `${read(script)}\n// edited`);
+    const edited = run(['guard', 'src', '--check', '--script', 'public/browser-guard.js'], dir);
+    expect(edited.code).toBe(1);
+    expect(edited.stderr).toContain('browser-requirements.json is up to date');
+    expect(edited.stderr).toContain('public/browser-guard.js is out of date (run guard --write)');
+  });
+
+  it('config guard.script is written and checked like --script', () => {
+    const dir = copy();
+    fs.writeFileSync(path.join(dir, 'browser-requirements.config.json'), JSON.stringify({ guard: { script: 'public/browser-guard.js' } }));
+    expect(run(['guard', 'src', '--write'], dir).code).toBe(0);
+    expect(fs.existsSync(path.join(dir, 'public', 'browser-guard.js'))).toBe(true);
+    fs.appendFileSync(path.join(dir, 'src', 'main.ts'), 'console.log(Object.groupBy([1, 2], (n) => n % 2));\n');
+    const stale = run(['guard', 'src', '--check'], dir);
+    expect(stale.code).toBe(1);
+    expect(stale.stderr).toContain('public/browser-guard.js is out of date (run guard --write)');
+  });
+
   it('rejects --write with --check, and unknown keys inside guard', () => {
     const dir = copy();
     expect(run(['guard', 'src', '--write', '--check'], dir).code).toBe(2);

@@ -100,6 +100,8 @@ export function identify(userAgent: string, userAgentData?: UserAgentData | null
   }
 
   if ((v = version(ua, /\bEdge?\/(\d+(?:\.\d+)*)/))) return found('edge', v);
+  // Internet Explorer: not in the data, decided against Edge's minimum (see checkBrowser).
+  if ((v = version(ua, /\bMSIE (\d+(?:\.\d+)*)/) || (/\bTrident\//.test(ua) ? version(ua, /\brv:(\d+(?:\.\d+)*)/) : null))) return found('ie', v);
   if ((v = version(ua, /\bOPR\/(\d+(?:\.\d+)*)/))) return found('opera', v);
   if ((v = version(ua, /\bFirefox\/(\d+(?:\.\d+)*)/))) return found('firefox', v);
   if ((v = version(ua, /\bChrome\/(\d+(?:\.\d+)*)/))) return found('chrome', v);
@@ -133,8 +135,8 @@ export interface GuardData {
   generator?: { name: string; version: string };
   analyzed?: string;
   datasets?: Record<string, string>;
-  browsers: Record<string, { minimum: string | null; limitedBy: string[] }>;
-  features: Record<string, { kind: string; probe?: string[] }>;
+  browsers: Record<string, { minimum: string | null; limitedBy?: string[] }>;
+  features: Record<string, { kind?: string; probe?: string[] }>;
 }
 
 export type Method = 'identification' | 'features';
@@ -186,7 +188,7 @@ export function checkBrowser(data: GuardData, options?: CheckOptions): CheckResu
   var opts = options || {};
   var major = data && typeof data.schemaVersion === 'string' ? data.schemaVersion.split('.')[0] : null;
   if (major !== '1' || !data.browsers || !data.features) {
-    throw new TypeError('browser-requirements: unsupported data file (schemaVersion ' + (data && data.schemaVersion) + '); regenerate it with this package version');
+    throw new TypeError('browser-requirements: unsupported data, regenerate it');
   }
 
   var userAgent = opts.userAgent;
@@ -215,6 +217,14 @@ export function checkBrowser(data: GuardData, options?: CheckOptions): CheckResu
         result.needs = minimum;
         if (compareVersions(identified.version, minimum) >= 0) byIdentity = 'supported';
         else byIdentity = identified.frozen ? null : 'unsupported';
+      }
+    } else if (identified.id === 'ie') {
+      // The data never lists Internet Explorer. An app that needs Chromium Edge (79+) certainly needs more
+      // than IE11; below that, IE may or may not cope, so features decide.
+      var edge = hasOwn(data.browsers, 'edge') ? (data.browsers.edge as { minimum: string | null }).minimum : null;
+      if (edge === 'not-supported' || (edge !== null && edge !== 'unknown' && compareVersions(edge, '79') >= 0)) {
+        result.needs = 'not-supported';
+        byIdentity = 'unsupported';
       }
     } else {
       byIdentity = 'supported';

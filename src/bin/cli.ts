@@ -237,15 +237,17 @@ interface GuardFlags {
   write?: boolean;
   check?: boolean;
   data?: string;
+  script?: string;
 }
 
 program
   .command('guard')
-  .description("Write or check the runtime guard's data file (browser-requirements.json)")
+  .description("Write or check the runtime guard's data file (browser-requirements.json) and pre-app script")
   .argument('[paths...]', 'files or directories to analyse', ['.'])
   .option('--write', 'write the data file')
   .option('--check', 'exit 1 when the data file is missing or out of date')
   .option('--data <file>', 'data file (default: config guard.data, then browser-requirements.json)')
+  .option('--script <file>', 'also write or check the pre-app script, e.g. public/browser-guard.js (default: config guard.script)')
   .option('--browsers <ids>', 'comma-separated BCD browser ids', list)
   .addOption(new Option('--kind <kind>', 'what is being analysed (default: source)').choices(['source', 'output']))
   .option('--config <file>', 'configuration file (default: browser-requirements.config.json, if present)')
@@ -272,7 +274,7 @@ program
       inheritDevDependencies: opts.inheritDevDependencies,
     });
     const data = createGuardData(report);
-    const files = guardFiles(root, config, configFile ? path.dirname(configFile) : undefined, { data: opts.data });
+    const files = guardFiles(root, config, configFile ? path.dirname(configFile) : undefined, { data: opts.data, script: opts.script });
     if (opts.write) {
       for (const message of writeGuardFiles(data, files, root)) process.stderr.write(`${message}\n`);
     } else if (opts.check) {
